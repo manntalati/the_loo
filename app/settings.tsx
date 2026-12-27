@@ -14,7 +14,7 @@ import { Space } from '@/theme';
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const { meId, me, users, plusSince, saveProfile, hasServer } = useAppStore();
+  const { meId, me, users, plusSince, saveProfile, hasServer, blocked, isModerator } = useAppStore();
   const [fields, setFields] = useState<ProfileFields>({ name: me.name, handle: me.handle, city: me.city, bio: me.bio ?? '' });
   const problem = profileProblem(fields, users, meId);
   const changed =
@@ -53,6 +53,14 @@ export default function SettingsScreen() {
         />
         <Divider />
         <LinkRow icon="storefront-outline" title="For businesses" detail="Promote your bathroom" onPress={() => router.push('/business')} />
+        <Divider />
+        <LinkRow icon="ban-outline" title="Blocked people" detail={blocked.length ? String(blocked.length) : 'Nobody'} onPress={() => router.push('/blocked')} />
+        {isModerator ? (
+          <>
+            <Divider />
+            <LinkRow icon="flag-outline" title="Reports" detail="Review what people have flagged" onPress={() => router.push('/reports')} />
+          </>
+        ) : null}
       </View>
       {hasServer ? <Account /> : <ResetDemo />}
     </Screen>

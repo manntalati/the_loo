@@ -13,6 +13,7 @@ const MESSAGES: Record<string, string> = {
   validation_failed: 'Check that email address.',
   over_email_send_rate_limit: 'Too many emails sent. Wait a few minutes and try again.',
   over_request_rate_limit: 'Too many tries. Wait a few minutes and try again.',
+  user_banned: 'This account has been suspended.',
   signup_disabled: 'New accounts are closed right now.',
 };
 

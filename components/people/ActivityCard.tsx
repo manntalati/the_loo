@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 
+import { ReportButton } from '@/components/people/ReportButton';
 import { Avatar } from '@/components/ui/Avatar';
 import { IconButton } from '@/components/ui/Button';
 import { ScoreTile } from '@/components/ui/ScoreTile';
@@ -104,6 +105,7 @@ export function ActivityCard({ rating, onBathroomPage }: { rating: Rating; onBat
               onPress={() => toggleWantToGo(place.id)}
             />
           )}
+          <ReportButton type="rating" id={rating.id} by={person.id} />
         </View>
       </View>
     </View>

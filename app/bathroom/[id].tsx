@@ -178,6 +178,13 @@ export default function BathroomScreen() {
               managed ? router.push('/business') : router.push({ pathname: '/business', params: { claim: id } })
             }
           />
+          <Divider />
+          <LinkRow
+            icon="flag-outline"
+            title="Report a problem"
+            detail="Wrong details, closed, or something worse"
+            onPress={() => router.push({ pathname: '/report', params: { type: 'bathroom', id } })}
+          />
         </View>
       </Screen>
     </>

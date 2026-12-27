@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
 import { ActivityCard } from '@/components/people/ActivityCard';
+import { ReportButton } from '@/components/people/ReportButton';
 import { PlaceRow } from '@/components/place/PlaceRow';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
@@ -74,6 +75,7 @@ export default function ActivityScreen() {
                   </Txt>
                   <Txt>{comment.text}</Txt>
                 </View>
+                <ReportButton type="comment" id={comment.id} by={author.id} />
               </View>
             ) : null;
           })

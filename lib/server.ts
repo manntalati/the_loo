@@ -7,9 +7,12 @@ import type {
   Comment,
   DoorCode,
   Guide,
+  OpenReport,
   Promotion,
   Ranking,
   Rating,
+  ReportReason,
+  ReportTarget,
   User,
 } from '@/lib/types';
 
@@ -32,6 +35,12 @@ export interface ServerState {
   managedIds: string[];
   pendingClaimIds: string[];
   promotions: Promotion[];
+  /** People I've blocked. The server leaves them out of everything else. */
+  blocked: User[];
+  /** Ids of things I've reported, which I don't see again. */
+  reportedIds: string[];
+  /** I can act on other people's reports. */
+  isModerator: boolean;
 }
 
 export const emptyServerState = (): ServerState => ({
@@ -50,6 +59,9 @@ export const emptyServerState = (): ServerState => ({
   managedIds: [],
   pendingClaimIds: [],
   promotions: [],
+  blocked: [],
+  reportedIds: [],
+  isModerator: false,
 });
 
 const db = () => {
@@ -179,7 +191,7 @@ async function loadGuest(): Promise<ServerState> {
 }
 
 async function loadMember(userId: string): Promise<ServerState> {
-  const [[bathrooms, promotions, codes], profiles, ratings, follows, likes, comments, want, guides, saved, plus, claims] =
+  const [[bathrooms, promotions, codes], profiles, ratings, follows, likes, comments, want, guides, saved, plus, claims, blocked, reported, moderator] =
     await Promise.all([
       publicRows(),
       table('profiles', 'id'),
@@ -192,6 +204,9 @@ async function loadMember(userId: string): Promise<ServerState> {
       table('saved_guides', 'created_at', 'guide_id'),
       table('subscriptions', 'user_id'),
       table('business_claims', 'bathroom_id'),
+      must(db().rpc('list_blocked')),
+      everyRow((from, to) => db().from('reports').select('target_id').order('target_id').range(from, to)),
+      table('moderators', 'user_id'),
     ]);
   const active = plus.find((p) => p.user_id === userId && new Date(p.active_until) > new Date());
   return {
@@ -232,6 +247,9 @@ async function loadMember(userId: string): Promise<ServerState> {
     plusSince: active?.started_at ?? null,
     managedIds: claims.filter((c) => c.status === 'approved').map((c) => c.bathroom_id),
     pendingClaimIds: claims.filter((c) => c.status === 'pending').map((c) => c.bathroom_id),
+    blocked: blocked.map(({ id, name, handle, city }) => ({ id, name, handle, city })),
+    reportedIds: reported.map((r) => r.target_id),
+    isModerator: moderator.length > 0,
   };
 }
 
@@ -343,13 +361,48 @@ export const startPromotion = (p: Promotion) =>
 export const endPromotion = (id: string) => call('end_promotion', { p_id: id });
 export const countPromotion = (id: string, event: string) => call('count_promotion', { p_id: id, p_event: event });
 
-/** Photos go first: they live outside the database, so nothing else would clear them. */
-export async function deleteAccount(userId: string) {
+export const setBlocked = (userId: string, on: boolean) =>
+  on ? call('block_user', { p_user_id: userId }) : must(db().from('blocks').delete().eq('blocked_id', userId));
+export const report = (type: ReportTarget, id: string, reason: ReportReason, note?: string) =>
+  call('report_content', { p_type: type, p_id: id, p_reason: reason, p_note: note ?? null });
+
+// Moderators only: the server checks.
+
+export async function openReports(): Promise<OpenReport[]> {
+  const rows = await must(db().rpc('list_reports'));
+  return rows.map((r) => ({
+    type: r.target_type,
+    targetId: r.target_id,
+    authorId: r.author_id,
+    author: r.author_name ? { name: r.author_name, handle: r.author_handle } : null,
+    copy: r.copy,
+    photoUri: r.photo_path ? photoUrl(r.photo_path) : undefined,
+    photoPath: r.photo_path ?? undefined,
+    reasons: r.reasons,
+    notes: r.notes,
+    count: r.reports,
+    firstAt: r.first_at,
+  }));
+}
+
+/** Clears photos before the server lets go of the post or account they belong to. */
+export async function resolveReport(report: OpenReport, outcome: 'dismissed' | 'removed' | 'suspended') {
+  if (outcome === 'suspended' && report.authorId) await clearPhotos(report.authorId);
+  if (outcome === 'removed' && report.photoPath) await must(db().storage.from('photos').remove([report.photoPath]));
+  await call('resolve_report', { p_type: report.type, p_id: report.targetId, p_outcome: outcome });
+}
+
+async function clearPhotos(userId: string) {
   const photos = db().storage.from('photos');
   for (;;) {
     const files = await must(photos.list(userId, { limit: 100 }));
-    if (files.length === 0) break;
+    if (files.length === 0) return;
     await must(photos.remove(files.map((f) => `${userId}/${f.name}`)));
   }
+}
+
+/** Photos go first: they live outside the database, so nothing else would clear them. */
+export async function deleteAccount(userId: string) {
+  await clearPhotos(userId);
   await call('delete_account');
 }

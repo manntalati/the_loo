@@ -59,8 +59,9 @@ ringed map pin and an offer card people show at the counter.
    that writes to `subscriptions`. Then turn off `free_plus_preview`.
 2. **Email.** An email provider, so password resets reach people. Then turn on email
    confirmation.
-3. **Safety tools.** Apple requires reporting, blocking and moderation for apps with
-   user posts. Photos in bathrooms need extra care. Private profiles belong here too.
+3. **Safety.** Reporting, blocking and a moderator screen are built. Apple also expects
+   community rules people agree to at sign-up, a way to contact you, a filter for
+   objectionable posts, and prompt action on reports. Private profiles belong here too.
 4. **Map data.** OpenStreetMap covers public toilets well and cafes hardly at all. Look
    at Refuge Restrooms too. Check the licenses, and move off the free map servers.
 5. **Business side.** Decide how to prove someone owns a place (approval is by hand

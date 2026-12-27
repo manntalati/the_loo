@@ -119,3 +119,23 @@ export interface Promotion {
   directions: number;
   offersShown: number;
 }
+
+export type ReportTarget = 'rating' | 'comment' | 'guide' | 'profile' | 'bathroom';
+export type ReportReason = 'privacy' | 'harassment' | 'sexual' | 'hate' | 'spam' | 'wrong' | 'other';
+
+/** One reported thing, as a moderator sees it. */
+export interface OpenReport {
+  type: ReportTarget;
+  targetId: string;
+  authorId: string | null;
+  /** null if they've since left. */
+  author: { name: string; handle: string } | null;
+  /** What it said when it was reported. */
+  copy: string;
+  photoUri?: string;
+  photoPath?: string;
+  reasons: ReportReason[];
+  notes: string[];
+  count: number;
+  firstAt: string;
+}

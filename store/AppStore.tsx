@@ -29,6 +29,7 @@ import { bestCode } from '@/lib/codes';
 import { emptyRanking, insertAt, removeFrom, scoresOf, tasteMatch } from '@/lib/ranking';
 import * as server from '@/lib/server';
 import type { ServerState } from '@/lib/server';
+import { hideContent } from '@/lib/visibility';
 import { supabase } from '@/lib/supabase';
 import type {
   Bathroom,
@@ -38,6 +39,8 @@ import type {
   GuideStop,
   Promotion,
   Rating,
+  ReportReason,
+  ReportTarget,
   User,
 } from '@/lib/types';
 
@@ -75,6 +78,9 @@ const demoState = (): AppState => ({
   managedIds: [],
   pendingClaimIds: [],
   promotions: seedPromotions(),
+  blocked: [],
+  reportedIds: [],
+  isModerator: false,
 });
 const guestState = (): AppState => ({ meId: '', mapPlaces: [], onboarded: false, ...server.emptyServerState() });
 const initialState = supabase ? guestState : demoState;
@@ -117,10 +123,14 @@ const toggle = (list: string[], id: string) =>
   list.includes(id) ? list.filter((x) => x !== id) : [id, ...list];
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
+const PROBLEMS: Record<string, string> = {
+  '23505': 'That username is taken.',
+  // The database refused: the thing is gone or hidden, or the account can't do this.
+  '42501': "You can't do that. It may have been taken down.",
+  P0002: "That's already gone.",
+};
 const problemText = (error: unknown) =>
-  (error as { code?: string })?.code === '23505'
-    ? 'That username is taken.'
-    : "That didn't save. Check your connection and try again.";
+  PROBLEMS[(error as { code?: string })?.code ?? ''] ?? "That didn't save. Check your connection and try again.";
 
 /** Holds the state, and keeps it in step with the phone's storage and the server. */
 function useSyncedState() {
@@ -332,7 +342,11 @@ function useSyncedState() {
 }
 
 function useStoreValue() {
-  const { state, latest, commit, replace, sync, ready, startFailed, notice } = useSyncedState();
+  const { state: everything, latest, commit, replace, sync, ready, startFailed, notice } = useSyncedState();
+  const state = useMemo(
+    () => hideContent(everything, everything.blocked.map((u) => u.id), everything.reportedIds),
+    [everything],
+  );
   const { meId } = state;
   // Everyone's bathrooms, then the map's. Once someone uses a map place it is saved
   // with everyone's, and that copy wins.
@@ -590,6 +604,38 @@ function useStoreValue() {
         );
       },
       toggleSavedGuide: (id: string) => flip('savedGuideIds', id, server.setSavedGuide),
+
+      /** Neither of you sees the other again. They aren't told. */
+      block: (them: User) => {
+        const userId = me();
+        const unfollow = (list: string[] = [], id: string) => list.filter((x) => x !== id);
+        return commit(
+          (s) => ({
+            blocked: [them, ...s.blocked],
+            follows: {
+              ...s.follows,
+              [userId]: unfollow(s.follows[userId], them.id),
+              [them.id]: unfollow(s.follows[them.id], userId),
+            },
+          }),
+          () => server.setBlocked(them.id, true),
+        );
+      },
+      unblock: (id: string) =>
+        commit(
+          (s) => ({ blocked: s.blocked.filter((u) => u.id !== id) }),
+          () => server.setBlocked(id, false),
+          // Their profile and visits have to be loaded again.
+          { reload: true },
+        ),
+      /** Resolves to whether it was sent. Hides it from me either way it's judged. */
+      report: (type: ReportTarget, id: string, reason: ReportReason, note?: string) => {
+        if (type === 'bathroom') keep([id]);
+        return commit(
+          (s) => ({ reportedIds: [...new Set([...s.reportedIds, id])] }),
+          () => server.report(type, id, reason, note),
+        );
+      },
 
       /** Entitlement only. Billing itself lives in lib/billing.ts. */
       setPlus: (active: boolean) =>

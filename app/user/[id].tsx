@@ -1,6 +1,7 @@
-import { useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 
 import { ProfileView } from '@/components/people/ProfileView';
+import { ReportButton } from '@/components/people/ReportButton';
 import { EmptyState, Screen } from '@/components/ui/Layout';
 import { useAppStore } from '@/store/AppStore';
 
@@ -10,9 +11,14 @@ export default function UserScreen() {
   if (!user) {
     return (
       <Screen>
-        <EmptyState title="Profile not found" body="This account may have been deleted." />
+        <EmptyState title="Profile not found" body="This account isn't available." />
       </Screen>
     );
   }
-  return <ProfileView user={user} />;
+  return (
+    <>
+      <Stack.Screen options={{ headerRight: () => <ReportButton type="profile" id={user.id} by={user.id} /> }} />
+      <ProfileView user={user} />
+    </>
+  );
 }

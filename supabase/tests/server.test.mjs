@@ -161,6 +161,75 @@ test('photos go only in your own folder', async () => {
   must(await ana.api.storage.from('photos').remove([`${ana.id}/a.jpg`]));
 });
 
+const visit = async (reader, userId) => must(await reader.from('ratings').select('id').eq('user_id', userId));
+const caption = (text) => ({ p_caption: text });
+
+test('blocking hides both people from each other, everywhere', async () => {
+  const [pat, sam] = await Promise.all(['pat', 'sam'].map(member));
+  must(await rank(pat, places[2], 'liked', 0));
+  must(await rank(sam, places[2], 'liked', 0));
+  must(await pat.api.from('follows').insert({ follower_id: pat.id, followee_id: sam.id }));
+  must(await sam.api.from('follows').insert({ follower_id: sam.id, followee_id: pat.id }));
+  const [patVisit] = await visit(sam.api, pat.id);
+
+  must(await pat.api.rpc('block_user', { p_user_id: sam.id }));
+  for (const [reader, other] of [[pat, sam], [sam, pat]]) {
+    refused(await reader.api.from('profiles').select('*').eq('id', other.id), 'seeing the profile');
+    refused(await reader.api.from('ratings').select('*').eq('user_id', other.id), 'seeing visits');
+    refused(await reader.api.from('follows').select('*').eq('follower_id', other.id), 'still following');
+  }
+  refused(await sam.api.from('follows').insert({ follower_id: sam.id, followee_id: pat.id }), 'following again');
+  refused(await sam.api.from('comments').insert({ rating_id: patVisit.id, user_id: sam.id, text: 'hi' }), 'commenting by id');
+  refused(await sam.api.from('likes').insert({ rating_id: patVisit.id, user_id: sam.id }), 'liking by id');
+  refused(await sam.api.from('blocks').select('*'), 'finding out who blocked you');
+  refused(await sam.api.from('blocks').delete().eq('blocked_id', sam.id).select(), 'unblocking yourself');
+  assert.equal((await visit(ana.api, pat.id)).length, 1, 'everyone else still sees them');
+
+  assert.deepEqual(must(await pat.api.rpc('list_blocked')).map((u) => u.name), ['sam']);
+  must(await pat.api.from('blocks').delete().eq('blocked_id', sam.id));
+  assert.equal((await visit(sam.api, pat.id)).length, 1, 'visible again after unblocking');
+});
+
+test('only moderators see reports or act on them', async () => {
+  const [mod, troll] = await Promise.all(['mod', 'troll'].map(member));
+  must(await rank(troll, places[1], 'liked', 0, caption('Something nasty')));
+  must(await rank(troll, places[2], 'liked', 1));
+  const [first] = must(await ana.api.from('ratings').select('id').eq('user_id', troll.id).eq('bathroom_id', places[1]));
+  const file = (reason) => ana.api.rpc('report_content', { p_type: 'rating', p_id: first.id, p_reason: reason, p_note: 'Please look' });
+  must(await file('harassment'));
+  must(await file('spam')); // a second tap changes nothing
+  assert.ok((await troll.api.rpc('report_content', { p_type: 'rating', p_id: first.id, p_reason: 'spam', p_note: null })).error, 'reporting yourself');
+
+  refused(await troll.api.from('reports').select('target_id'), 'seeing reports about you');
+  refused(await ana.api.from('reports').select('note, status'), 'seeing how a report went');
+  const resolve = (who, type, id, outcome) => who.api.rpc('resolve_report', { p_type: type, p_id: id, p_outcome: outcome });
+  assert.ok((await ana.api.rpc('list_reports')).error);
+  assert.ok((await resolve(ana, 'rating', first.id, 'removed')).error);
+  refused(await ana.api.from('moderators').insert({ user_id: ana.id }), 'making yourself a moderator');
+
+  must(await admin.from('moderators').insert({ user_id: mod.id }));
+  // Editing after the fact doesn't change what the moderator sees.
+  must(await rank(troll, places[1], 'liked', 0, caption('Lovely tiles')));
+  const mine = must(await mod.api.rpc('list_reports')).filter((r) => r.author_id === troll.id);
+  assert.equal(mine.length, 1);
+  assert.equal(mine[0].copy, 'Something nasty');
+  assert.equal(mine[0].reports, 1);
+  assert.deepEqual(mine[0].reasons, ['harassment']);
+
+  must(await resolve(mod, 'rating', first.id, 'removed'));
+  const left = must(await ana.api.from('ratings').select('bathroom_id, position').eq('user_id', troll.id));
+  assert.deepEqual(left, [{ bathroom_id: places[2], position: 0 }], 'gone, and the list closed up');
+  assert.ok((await resolve(mod, 'rating', first.id, 'removed')).error, 'handled once');
+
+  must(await ana.api.rpc('report_content', { p_type: 'profile', p_id: troll.id, p_reason: 'hate', p_note: null }));
+  must(await resolve(mod, 'profile', troll.id, 'suspended'));
+  assert.equal((await visit(ana.api, troll.id)).length, 0);
+  refused(await troll.api.from('profiles').insert({ id: troll.id, name: 'Back', handle: `back_${run}`, city: 'X' }), 'coming straight back');
+  assert.ok((await troll.api.rpc('delete_account')).error, 'erasing the suspension');
+  const again = await troll.api.auth.signInWithPassword({ email: `troll-${run}@example.com`, password: 'correct horse 9' });
+  assert.equal(again.error?.code, 'user_banned');
+});
+
 test('deleting an account removes the person and their visits', async () => {
   must(await cat.api.rpc('delete_account'));
   assert.equal(must(await ana.api.from('profiles').select('id').eq('id', cat.id)).length, 0);

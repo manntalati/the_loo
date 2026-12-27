@@ -4,6 +4,7 @@ import { Share, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import LooMap from '@/components/map/LooMap';
 import { PlaceRow } from '@/components/place/PlaceRow';
+import { ReportButton } from '@/components/people/ReportButton';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Divider, EmptyState, Screen } from '@/components/ui/Layout';
 import { TileCover } from '@/components/ui/TileCover';
@@ -50,7 +51,12 @@ export default function GuideScreen() {
       <Stack.Screen
         options={{
           title: '',
-          headerRight: () => <IconButton icon="share-outline" label="Share guide" color={Colors.primaryText} onPress={share} />,
+          headerRight: () => (
+            <View style={styles.headerRight}>
+              <ReportButton type="guide" id={guide.id} by={guide.ownerId} />
+              <IconButton icon="share-outline" label="Share guide" color={Colors.primaryText} onPress={share} />
+            </View>
+          ),
         }}
       />
       <Screen>
@@ -105,6 +111,7 @@ export default function GuideScreen() {
 }
 
 const styles = StyleSheet.create({
+  headerRight: { flexDirection: 'row' },
   cover: { marginHorizontal: -Space.lg, marginTop: -Space.lg, overflow: 'hidden' },
   head: { gap: Space.xs },
   description: { marginTop: Space.sm },

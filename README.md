@@ -51,6 +51,8 @@ already handles it.
 
 **Running it day to day**, in the Supabase table editor:
 
+- Make yourself a moderator: add a row to `moderators` with your id from `profiles`.
+  Restart the app, and Settings shows a Reports screen.
 - Approve a business: change `status` to `approved` in `business_claims`.
 - Stop giving Plus away: turn off `free_plus_preview` in `app_settings`.
 
@@ -88,6 +90,7 @@ npm run test:server
 | The Loo Plus and door codes | `app/plus.tsx`, `app/codes.tsx`, `lib/codes.ts`, `lib/billing.ts` |
 | Business promotions | `app/business` |
 | Sign in, sign up, profile | `app/welcome.tsx`, `app/sign-in.tsx`, `app/finish-profile.tsx`, `lib/auth.ts` |
+| Reporting, blocking, moderation | `app/report.tsx`, `app/blocked.tsx`, `app/reports.tsx`, `lib/visibility.ts` |
 | App state, and saving it | `store/AppStore.tsx`, `lib/server.ts` |
 | Database, and who can do what | `supabase/migrations` |
 | Colors and type | `theme` |
