@@ -29,6 +29,7 @@ import { bestCode } from '@/lib/codes';
 import { emptyRanking, insertAt, removeFrom, scoresOf, tasteMatch } from '@/lib/ranking';
 import * as server from '@/lib/server';
 import type { ServerState } from '@/lib/server';
+import { mergePlaces } from '@/lib/places';
 import { hideContent } from '@/lib/visibility';
 import { supabase } from '@/lib/supabase';
 import type {
@@ -53,7 +54,7 @@ const STORAGE_KEY = supabase ? 'the-loo/server/v1' : 'the-loo/demo/v2';
 interface AppState extends ServerState {
   /** Whose phone this is, or '' when signed out. */
   meId: string;
-  /** Bathrooms OpenStreetMap knows near where I've looked. Kept only on this phone. */
+  /** Places the maps know near where I've looked. Kept only on this phone. */
   mapPlaces: Bathroom[];
   /** Got past the welcome screen, by signing in or skipping. */
   onboarded: boolean;
@@ -78,6 +79,7 @@ const demoState = (): AppState => ({
   managedIds: [],
   pendingClaimIds: [],
   promotions: seedPromotions(),
+  removedPlaceIds: [],
   blocked: [],
   reportedIds: [],
   isModerator: false,
@@ -115,7 +117,7 @@ export type GuideDraft = Pick<Guide, 'title' | 'area' | 'description' | 'stops'>
 export type NewPromotion = Pick<Promotion, 'bathroomId' | 'headline' | 'offer' | 'endsAt'>;
 export type ProfileFields = Pick<User, 'name' | 'handle' | 'city' | 'bio'>;
 
-const MAX_MAP_PLACES = 600;
+const MAX_MAP_PLACES = 1000;
 
 const newId = () => Crypto.randomUUID();
 const now = () => new Date().toISOString();
@@ -350,10 +352,10 @@ function useStoreValue() {
   const { meId } = state;
   // Everyone's bathrooms, then the map's. Once someone uses a map place it is saved
   // with everyone's, and that copy wins.
-  const bathrooms = useMemo(() => {
-    const saved = new Set(state.bathrooms.map((b) => b.id));
-    return [...state.bathrooms, ...state.mapPlaces.filter((b) => !saved.has(b.id))];
-  }, [state.bathrooms, state.mapPlaces]);
+  const bathrooms = useMemo(
+    () => mergePlaces(state.bathrooms, state.mapPlaces, state.removedPlaceIds),
+    [state.bathrooms, state.mapPlaces, state.removedPlaceIds],
+  );
 
   // --- Derived lookups ---
 

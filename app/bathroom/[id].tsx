@@ -15,6 +15,7 @@ import { Txt } from '@/components/ui/Txt';
 import { ACCESS, PLACE_TYPES } from '@/constants/places';
 import { amenityById, type IoniconName } from '@/constants/tags';
 import { formatScore, plural } from '@/lib/format';
+import { isUnconfirmed } from '@/lib/places';
 import { isMapPlace } from '@/lib/restrooms';
 import { useAppStore } from '@/store/AppStore';
 import { Colors, Radius, Space } from '@/theme';
@@ -46,6 +47,7 @@ export default function BathroomScreen() {
   const friendRatings = ratings.filter((r) => r.userId === store.meId || store.isFollowing(r.userId));
   const otherRatings = ratings.filter((r) => !friendRatings.includes(r));
   const inGuides = guides.filter((g) => g.stops.some((s) => s.bathroomId === id));
+  const unconfirmed = isUnconfirmed(bathroom, stats.ratingCount);
   const saved = wantToGo.includes(id);
   const managed = managedIds.includes(id);
 
@@ -114,9 +116,25 @@ export default function BathroomScreen() {
 
         {promotion ? <OfferCard promotion={promotion} /> : null}
 
+        {unconfirmed ? (
+          <View style={styles.unconfirmed}>
+            <Txt variant="strong">Nobody has confirmed this one</Txt>
+            <Txt>
+              It's on the map, and a {PLACE_TYPES[bathroom.placeType].label.toLowerCase()} usually has a bathroom. Ask before you count on it.
+            </Txt>
+            <Button
+              small
+              kind="outline"
+              label="There's no bathroom"
+              onPress={() => router.push({ pathname: '/report', params: { type: 'bathroom', id } })}
+              style={styles.start}
+            />
+          </View>
+        ) : null}
+
         <Section title="Getting in">
           <View style={styles.facts}>
-            <Fact icon={ACCESS[bathroom.access].icon} text={ACCESS[bathroom.access].label} />
+            <Fact icon={ACCESS[bathroom.access].icon} text={unconfirmed && bathroom.access === 'customers' ? 'Probably customers only' : ACCESS[bathroom.access].label} />
             {bathroom.accessNote ? <Fact icon="information-circle-outline" text={bathroom.accessNote} /> : null}
             {bathroom.directionsNote ? <Fact icon="footsteps-outline" text={bathroom.directionsNote} /> : null}
           </View>
@@ -139,7 +157,7 @@ export default function BathroomScreen() {
           </Section>
         ) : null}
 
-        {ratings.length === 0 ? (
+        {ratings.length === 0 && !unconfirmed ? (
           <EmptyState title="Nobody has ranked this one" body="Go first and set the bar." />
         ) : null}
         {store.signedIn ? (
@@ -229,6 +247,8 @@ function Fact({ icon, text }: { icon: IoniconName; text: string }) {
 }
 
 const styles = StyleSheet.create({
+  unconfirmed: { gap: Space.sm, padding: Space.lg, borderRadius: Radius.lg, backgroundColor: Colors.sunken },
+  start: { alignSelf: 'flex-start' },
   flex: { flex: 1 },
   headerRight: { flexDirection: 'row' },
   title: { gap: Space.xs },

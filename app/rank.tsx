@@ -13,10 +13,13 @@ import { Field } from '@/components/ui/Field';
 import { Divider, LinkRow, Screen, Section } from '@/components/ui/Layout';
 import { ScoreTile } from '@/components/ui/ScoreTile';
 import { Txt } from '@/components/ui/Txt';
-import { BUCKET_LABEL, CITIES, CITY_NAMES } from '@/constants/places';
+import { usePlaceSearch } from '@/components/map/useMapPlaces';
+import { BUCKET_LABEL } from '@/constants/places';
 import { AMENITY_TAGS, CONDITION_TAGS } from '@/constants/tags';
+import { FEATURED_CITIES, findCity, fold, nearestCity } from '@/lib/cities';
 import { plural } from '@/lib/format';
 import { distanceMeters } from '@/lib/geo';
+import { likelySame } from '@/lib/places';
 import { BUCKETS, answerSearch, flatten, nextOpponent, startSearch, type Answer, type Search } from '@/lib/ranking';
 import type { Bathroom, Bucket } from '@/lib/types';
 import { cityAt } from '@/lib/area';
@@ -35,26 +38,37 @@ const BUCKET_COLOR: Record<Bucket, string> = {
 /** Pick a place, say how it was, answer a few head-to-heads, get a score. */
 export default function RankScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ bathroomId?: string }>();
+  const params = useLocalSearchParams<{
+    bathroomId?: string;
+    /** Opens straight on the form for a new place, with this as its name (or '1' for blank). */
+    add?: string;
+  }>();
   const store = useAppStore();
   const { bathrooms, me, rank, addBathroom, rankingOf, scoreOf } = store;
   const { location } = useLocation();
-  const origin = location ?? CITIES[me.city] ?? CITIES[CITY_NAMES[0]];
+  const origin = location ?? findCity(me.city) ?? findCity(FEATURED_CITIES[0])!;
 
-  const [step, setStep] = useState<Step>(params.bathroomId ? 'visit' : 'pick');
+  const [step, setStep] = useState<Step>(params.bathroomId ? 'visit' : params.add ? 'new' : 'pick');
   const [query, setQuery] = useState('');
   const [place, setPlace] = useState<Bathroom | undefined>(
     params.bathroomId ? store.bathroom(params.bathroomId) : undefined,
   );
   const [draft, setDraft] = useState<PlaceDraft>({
-    venue: '',
+    venue: params.add && params.add !== '1' ? params.add : '',
     name: '',
-    city: '',
+    city: nearestCity(origin)?.name ?? '',
     placeType: 'cafe',
     access: 'public',
     accessNote: '',
     spot: origin,
   });
+
+  usePlaceSearch(query, origin);
+  useEffect(() => {
+    if (!params.add || !location) return;
+    cityAt(location).then((city) => city && setDraft((d) => ({ ...d, city: d.city || city })));
+    // Only on the way in. After that the pin may be anywhere.
+  }, []);
 
   const previous = place && store.ratingBy(store.meId, place.id);
   const [bucket, setBucket] = useState<Bucket | null>(null);
@@ -71,10 +85,10 @@ export default function RankScreen() {
   const rivals = bucket && place ? ranking[bucket].filter((id) => id !== place.id) : [];
 
   const choices = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = fold(query);
     return bathrooms
       .map((bathroom) => ({ bathroom, distanceM: distanceMeters(origin, bathroom) }))
-      .filter(({ bathroom }) => !q || `${bathroom.venue} ${bathroom.name} ${bathroom.city}`.toLowerCase().includes(q))
+      .filter(({ bathroom }) => !q || fold(`${bathroom.venue} ${bathroom.name} ${bathroom.city}`).includes(q))
       .sort((a, b) => a.distanceM - b.distanceM)
       .slice(0, q ? 20 : 6);
   }, [bathrooms, origin, query]);
@@ -95,20 +109,17 @@ export default function RankScreen() {
     if (city) setDraft((d) => ({ ...d, city: d.city || city }));
   };
 
-  const createPlace = () => {
-    choose(
-      addBathroom({
-        venue: draft.venue.trim(),
-        name: draft.name.trim() || 'Main bathroom',
-        city: draft.city.trim(),
-        placeType: draft.placeType,
-        access: draft.access,
-        accessNote: draft.accessNote.trim() || undefined,
-        lat: draft.spot.lat,
-        lng: draft.spot.lng,
-      }),
-    );
-  };
+  const createPlace = () =>
+    addBathroom({
+      venue: draft.venue.trim(),
+      name: draft.name.trim() || 'Main bathroom',
+      city: draft.city.trim(),
+      placeType: draft.placeType,
+      access: draft.access,
+      accessNote: draft.accessNote.trim() || undefined,
+      lat: draft.spot.lat,
+      lng: draft.spot.lng,
+    });
 
   const finish = (index: number) => {
     if (!place || !bucket) return;
@@ -182,13 +193,23 @@ export default function RankScreen() {
 
   if (step === 'new') {
     const ready = draft.venue.trim() && draft.city.trim();
+    const repeats = likelySame(draft.venue, draft.spot, bathrooms);
     return (
       <>
         <Stack.Screen options={{ title: 'Add a bathroom' }} />
         <Screen
           footer={
             <>
-              <Button label="Add and rank it" onPress={createPlace} disabled={!ready} />
+              <View style={styles.compareFooter}>
+                <Button
+                  kind="outline"
+                  label="Just add it"
+                  onPress={() => router.replace(`/bathroom/${createPlace().id}`)}
+                  disabled={!ready}
+                  style={styles.flex}
+                />
+                <Button label="Add and rank it" onPress={() => choose(createPlace())} disabled={!ready} style={styles.flex} />
+              </View>
               {ready ? null : (
                 <Txt variant="meta" tone="faint" style={styles.centered}>
                   Fill in the place and city to continue
@@ -197,6 +218,15 @@ export default function RankScreen() {
             </>
           }
         >
+          {repeats.length ? (
+            <Section title="Is it one of these?" hint="They're already on the map right here.">
+              <View style={styles.bleed}>
+                {repeats.map((b) => (
+                  <PlaceRow key={b.id} bathroom={b} distanceM={distanceMeters(draft.spot, b)} onPress={() => choose(b)} />
+                ))}
+              </View>
+            </Section>
+          ) : null}
           <NewPlaceForm draft={draft} onChange={setDraft} />
         </Screen>
       </>

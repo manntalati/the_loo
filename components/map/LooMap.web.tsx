@@ -13,6 +13,14 @@ const CREDIT = '&copy; OpenStreetMap contributors &copy; CARTO';
 
 /** The same tile the phone map draws, as HTML. Only ever holds a formatted number. */
 function pinIcon(pin: MapPin, selected: boolean): L.DivIcon {
+  if (pin.score == null && !selected && !pin.promoted) {
+    // The icon is bigger than the dot so it's easy to tap.
+    return L.divIcon({
+      className: '',
+      iconSize: [30, 30],
+      html: `<div style="width:12px;height:12px;margin:9px;box-sizing:border-box;border-radius:6px;background:${Colors.primary};border:2px solid ${Colors.surface};box-shadow:0 0 0 1px ${Colors.line}"></div>`,
+    });
+  }
   const size = selected ? 42 : 32;
   const tone = pin.score == null ? { fill: Colors.surface, text: Colors.inkFaint } : scoreTone(pin.score);
   const edge = pin.promoted ? Colors.promo : Colors.surface;
@@ -45,7 +53,7 @@ export default function LooMap({
 
   useEffect(() => {
     if (!box.current) return;
-    const m = L.map(box.current, { zoomControl: false });
+    const m = L.map(box.current, { zoomControl: false, preferCanvas: true });
     m.attributionControl.setPrefix(false);
     L.tileLayer(TILES, { maxZoom: 19, attribution: CREDIT }).addTo(m);
     layer.current = L.layerGroup().addTo(m);
@@ -84,7 +92,7 @@ export default function LooMap({
       L.marker([pin.lat, pin.lng], {
         icon: pinIcon(pin, selected),
         alt: pin.score == null ? 'Bathroom, not ranked' : `Bathroom, ${formatScore(pin.score)}`,
-        zIndexOffset: selected ? 2000 : pin.promoted ? 1000 : 0,
+        zIndexOffset: selected ? 2000 : pin.promoted ? 1000 : pin.score == null ? 0 : 500,
       })
         .on('click', () => latest.current.onSelect?.(pin.id))
         .addTo(group);

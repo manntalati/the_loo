@@ -1,5 +1,4 @@
 import type { IoniconName } from '@/constants/tags';
-import type { LatLng } from '@/lib/geo';
 import type { AccessType, Bucket, PlaceType } from '@/lib/types';
 
 export const PLACE_TYPES: Record<PlaceType, { label: string; icon: IoniconName }> = {
@@ -29,13 +28,3 @@ export const BUCKET_LABEL: Record<Bucket, string> = {
   fine: 'It was fine',
   disliked: "I didn't like it",
 };
-
-/** Areas you can jump to without being there. Anywhere else works by location or map. */
-export const CITIES: Record<string, LatLng> = {
-  Champaign: { lat: 40.1092, lng: -88.2272 },
-  Chicago: { lat: 41.8806, lng: -87.6298 },
-  'New York': { lat: 40.7527, lng: -73.9832 },
-  'San Francisco': { lat: 37.7875, lng: -122.4045 },
-};
-
-export const CITY_NAMES = Object.keys(CITIES);

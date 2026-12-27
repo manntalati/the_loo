@@ -42,7 +42,9 @@ free plan.
    The last command turns off email confirmation and sets the email text. It shows
    you each change first.
 3. Copy `.env.example` to `.env.local` and fill in the URL and publishable key.
-4. Restart with `npx expo start --clear`.
+4. Load the places: add your secret key to `.env.local` as `SUPABASE_SECRET_KEY`, run
+   `npm run places:load`, then delete that line.
+5. Restart with `npx expo start --clear`.
 
 **Email.** Supabase's built-in email only reaches people on your Supabase team, so
 "Forgot password" won't work for anyone else until you add an email provider
@@ -82,7 +84,7 @@ npm run test:server
 | Area | Where |
 |---|---|
 | Nearby map and list, search, filters | `app/(tabs)/index.tsx` |
-| Bathrooms anywhere, from OpenStreetMap | `lib/restrooms.ts`, `components/map` |
+| Bathrooms anywhere | `lib/restrooms.ts`, `lib/places.ts`, `lib/cities.ts`, `components/map`, `scripts/places` |
 | Installable web app | `lib/pwa.web.ts`, `public` |
 | Rank flow: bucket, head-to-heads, score | `app/rank.tsx`, `lib/ranking.ts` |
 | Friends feed, comments, people, leaderboard | `app/(tabs)/feed.tsx`, `app/activity`, `app/people.tsx`, `app/leaderboard.tsx` |
@@ -102,9 +104,20 @@ npm run test:server
 ## Notes
 
 **Map data.** Nearby loads public toilets within 3 km from OpenStreetMap's Overpass API.
-They stay on the phone until someone ranks, saves or lists one, and then it's added to
-the database. Overpass is a free, shared service, so run your own or pay for one before
+Restaurants, cafes, gas stations, shops, hotels, libraries, stations and venues in the 634
+cities of `constants/cities.json` come from `data/places` (about 220,000, loaded into the
+`places` table). Elsewhere, and in the demo, OpenStreetMap fills in some of those too.
+Most say "not confirmed" until someone ranks them. A place moves to `bathrooms` the first
+time someone ranks, saves or lists it. Overpass is a free, shared service, so run your own or pay for one before
 launch, and check CARTO's terms for the web map's tiles.
+
+`scripts/places/build.py` rebuilds that data from [Overture Maps](https://overturemaps.org),
+and `scripts/places/well-known.json` lists famous spots it should include. Google's Places
+data isn't used: its terms don't allow showing it with a map that isn't Google's, and only
+allow storing place IDs long term.
+
+Credits: place data from Overture Maps Foundation (CDLA-Permissive-2.0, CC0) and
+OpenStreetMap contributors (ODbL), cities from GeoNames (CC BY 4.0).
 
 Stay on Expo SDK 54 while you test with Expo Go: Expo's docs say newer SDKs
 aren't in the App Store version. See

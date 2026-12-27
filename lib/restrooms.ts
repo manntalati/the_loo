@@ -1,5 +1,5 @@
 import type { LatLng } from './geo';
-import type { AccessType, Bathroom } from './types';
+import type { AccessType, Bathroom, PlaceType } from './types';
 
 // Live, worldwide bathroom data from OpenStreetMap via the Overpass API.
 // Overpass is free, needs no key, covers the whole planet, and sends permissive
@@ -13,6 +13,16 @@ const OVERPASS_ENDPOINTS = [
 
 const DEFAULT_RADIUS_M = 3000;
 const MAX_RESULTS = 80;
+/** Places that usually have a bathroom, and what we call them. */
+const VENUES: Record<string, PlaceType> = {
+  fuel: 'gas',
+  restaurant: 'restaurant',
+  fast_food: 'restaurant',
+  cafe: 'cafe',
+  library: 'library',
+};
+const VENUE_RADIUS_M = 2000;
+const MAX_VENUES = 150;
 const REQUEST_TIMEOUT_MS = 20000;
 
 export interface OverpassElement {
@@ -98,21 +108,27 @@ export function elementToBathroom(el: OverpassElement, area: string): Bathroom |
   const tags = el.tags ?? {};
   if (el.type === 'area' || lat == null || lng == null || tags.access === 'private' || tags.access === 'no') return null;
 
-  const { access, accessNote } = mapAccess(tags);
+  const venue = VENUES[tags.amenity];
+  if (venue && (!tags.name || tags.toilets === 'no')) return null;
+  const { access, accessNote } = venue
+    ? { accessNote: undefined, access: tags['toilets:access'] === 'yes' || venue === 'library' ? ('public' as const) : ('customers' as const) }
+    : mapAccess(tags);
   const street = [tags['addr:housenumber'], tags['addr:street']].filter(Boolean).join(' ');
 
   return {
     id: mapPlaceId(el.type, el.id),
     venue: short(tags.name, 100) ?? short(tags.operator, 100) ?? 'Public restroom',
     name: short(street, 100) ?? (tags.level ? `Level ${short(tags.level, 20)}` : 'Main bathroom'),
-    placeType: 'public',
+    placeType: venue ?? 'public',
     city: short(tags['addr:city'], 80) ?? area,
     lat,
     lng,
     access,
     accessNote: short(accessNote, 200),
-    directionsNote: short(tags.description, 200) ?? short(tags.note, 200),
-    amenities: mapAmenities(tags),
+    // On a venue these tags describe the business, not its bathroom.
+    directionsNote: venue ? undefined : (short(tags.description, 200) ?? short(tags.note, 200)),
+    amenities: venue ? [] : mapAmenities(tags),
+    unconfirmed: venue && tags.toilets !== 'yes' ? true : undefined,
     createdBy: '',
     createdAt: '',
   };
@@ -155,6 +171,14 @@ export async function fetchNearbyBathrooms(
   radiusM: number = DEFAULT_RADIUS_M,
 ): Promise<Bathroom[]> {
   const elements = await askOverpass(buildQuery(origin, radiusM));
+  return elements.map((el) => elementToBathroom(el, area)).filter((b): b is Bathroom => b !== null);
+}
+
+/** Gas stations, cafes, restaurants and libraries, for places our own list doesn't cover. */
+export async function fetchNearbyVenues({ lat, lng }: LatLng, area: string): Promise<Bathroom[]> {
+  const elements = await askOverpass(`[out:json][timeout:25];
+nwr["amenity"~"^(${Object.keys(VENUES).join('|')})$"]["name"](around:${VENUE_RADIUS_M},${lat},${lng});
+out center tags ${MAX_VENUES};`);
   return elements.map((el) => elementToBathroom(el, area)).filter((b): b is Bathroom => b !== null);
 }
 

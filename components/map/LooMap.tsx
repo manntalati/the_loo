@@ -40,17 +40,25 @@ export default function LooMap({
     >
       {pins.map((pin) => {
         const selected = pin.id === selectedId;
+        // Unranked places are dots, so ranked ones stand out.
+        const dot = pin.score == null && !selected && !pin.promoted;
         return (
           <Marker
             // Native markers cache their picture, so a new look needs a new key.
             key={`${pin.id}-${pin.score?.toFixed(1)}-${selected}-${!!pin.promoted}`}
             coordinate={{ latitude: pin.lat, longitude: pin.lng }}
-            zIndex={selected ? 2 : pin.promoted ? 1 : 0}
+            zIndex={selected ? 3 : pin.promoted ? 2 : dot ? 0 : 1}
             onPress={() => onSelect?.(pin.id)}
           >
-            <View style={[styles.pin, pin.promoted && styles.promoted, selected && styles.selected]}>
-              <ScoreTile score={pin.score} size={selected ? 42 : 32} />
-            </View>
+            {dot ? (
+              <View style={styles.dotTarget}>
+                <View style={styles.dot} />
+              </View>
+            ) : (
+              <View style={[styles.pin, pin.promoted && styles.promoted, selected && styles.selected]}>
+                <ScoreTile score={pin.score} size={selected ? 42 : 32} />
+              </View>
+            )}
           </Marker>
         );
       })}
@@ -62,4 +70,6 @@ const styles = StyleSheet.create({
   pin: { padding: 2, borderRadius: 11, backgroundColor: Colors.surface },
   promoted: { backgroundColor: Colors.promo, padding: 3 },
   selected: { padding: 3 },
+  dotTarget: { padding: 9 },
+  dot: { width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: Colors.surface, backgroundColor: Colors.primary },
 });

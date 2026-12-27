@@ -1,10 +1,8 @@
 import * as Location from 'expo-location';
 
-import { CITIES, CITY_NAMES } from '@/constants/places';
-import { distanceMeters, type LatLng } from '@/lib/geo';
+import { nearestCity } from '@/lib/cities';
+import type { LatLng } from '@/lib/geo';
 import { fetchCityName } from '@/lib/restrooms';
-
-const CITY_RADIUS_M = 40_000;
 
 /** Best-effort city name for a point. Phones can look it up; browsers can't. */
 export async function cityAt(spot: LatLng): Promise<string | null> {
@@ -18,6 +16,15 @@ export async function cityAt(spot: LatLng): Promise<string | null> {
 
 /** A city name for anywhere: one of ours if it's near, or else whatever the phone or the map says. */
 export async function areaName(spot: LatLng): Promise<string> {
-  const known = CITY_NAMES.find((name) => distanceMeters(CITIES[name], spot) < CITY_RADIUS_M);
-  return known ?? (await cityAt(spot)) ?? (await fetchCityName(spot)) ?? 'Elsewhere';
+  return nearestCity(spot)?.name ?? (await cityAt(spot)) ?? (await fetchCityName(spot)) ?? 'Elsewhere';
+}
+
+/** Where a place name or address is. Phones can look it up; browsers can't. */
+export async function findSpot(query: string): Promise<LatLng | null> {
+  try {
+    const [hit] = await Location.geocodeAsync(query);
+    return hit ? { lat: hit.latitude, lng: hit.longitude } : null;
+  } catch {
+    return null;
+  }
 }

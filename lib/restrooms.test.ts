@@ -37,3 +37,13 @@ test('text fits the database, however long the map entry is', () => {
   assert.equal(place?.venue.length, 100);
   assert.equal(place?.directionsNote?.length, 200);
 });
+
+test('a cafe is only a likely bathroom until its map entry says so', () => {
+  const cafe = (tags: Record<string, string>) =>
+    elementToBathroom({ type: 'node', id: 1, lat: 1, lon: 2, tags: { amenity: 'cafe', name: 'Bean', ...tags } }, 'X');
+  assert.equal(cafe({})?.unconfirmed, true);
+  assert.equal(cafe({})?.access, 'customers');
+  assert.equal(cafe({ toilets: 'yes' })?.unconfirmed, undefined);
+  assert.equal(cafe({ toilets: 'no' }), null);
+  assert.deepEqual(cafe({ wheelchair: 'yes' })?.amenities, []);
+});

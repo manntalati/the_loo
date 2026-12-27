@@ -29,6 +29,8 @@ export interface Bathroom {
   accessNote?: string;
   /** How to find it once inside. */
   directionsNote?: string;
+  /** Listed on a map, but nobody has said there's a bathroom. Ranking it settles that. */
+  unconfirmed?: boolean;
   /** Known from the map before anyone has ranked it. Raters' tags are added to these. */
   amenities?: string[];
   /** The venue asked us not to share its door code. */

@@ -1,4 +1,5 @@
 import { PLACE_TYPE_IDS } from '@/constants/places';
+import type { LatLng } from '@/lib/geo';
 import { emptyRanking } from '@/lib/ranking';
 import { supabase } from '@/lib/supabase';
 import type {
@@ -35,6 +36,8 @@ export interface ServerState {
   managedIds: string[];
   pendingClaimIds: string[];
   promotions: Promotion[];
+  /** Map places a moderator took down. */
+  removedPlaceIds: string[];
   /** People I've blocked. The server leaves them out of everything else. */
   blocked: User[];
   /** Ids of things I've reported, which I don't see again. */
@@ -59,6 +62,7 @@ export const emptyServerState = (): ServerState => ({
   managedIds: [],
   pendingClaimIds: [],
   promotions: [],
+  removedPlaceIds: [],
   blocked: [],
   reportedIds: [],
   isModerator: false,
@@ -124,9 +128,31 @@ const toBathroom = (r: Row): Bathroom => ({
   directionsNote: r.directions_note ?? undefined,
   amenities: r.amenities,
   codeOptOut: r.code_opt_out,
+  unconfirmed: r.unconfirmed || undefined,
   createdBy: r.created_by ?? '',
   createdAt: r.created_at,
 });
+
+const toPlace = (r: Row): Bathroom => ({
+  id: r.id,
+  venue: r.name,
+  // Tells one Starbucks from the next.
+  name: r.street || 'Main bathroom',
+  placeType: r.kind,
+  city: r.city,
+  lat: r.lat,
+  lng: r.lng,
+  access: r.access,
+  unconfirmed: true,
+  createdBy: '',
+  createdAt: '',
+});
+
+/** Restaurants, gas stations and so on around a point, in the cities we have a list for. */
+export const placesNear = async ({ lat, lng }: LatLng) =>
+  (await must(db().rpc('places_near', { p_lat: lat, p_lng: lng }))).map(toPlace);
+export const searchPlaces = async (query: string, { lat, lng }: LatLng) =>
+  (await must(db().rpc('search_places', { p_query: query, p_lat: lat, p_lng: lng }))).map(toPlace);
 
 const toPromotion = (r: Row): Promotion => ({
   id: r.id,
@@ -163,11 +189,12 @@ const publicRows = () =>
     table('bathrooms', 'id'),
     table('promotions', 'id'),
     everyRow((from, to) => db().rpc('list_codes').range(from, to)),
+    table('removed_places', 'id'),
   ]);
 
 /** What a signed-out visitor sees: the map, scores, and nobody's name. */
 async function loadGuest(): Promise<ServerState> {
-  const [[bathrooms, promotions, codes], ratings] = await Promise.all([
+  const [[bathrooms, promotions, codes, removed], ratings] = await Promise.all([
     publicRows(),
     everyRow((from, to) => db().rpc('guest_ratings').range(from, to)),
   ]);
@@ -175,6 +202,7 @@ async function loadGuest(): Promise<ServerState> {
     ...emptyServerState(),
     bathrooms: bathrooms.map(toBathroom),
     promotions: promotions.map(toPromotion),
+    removedPlaceIds: removed.map((r) => r.id),
     codes: codes.map(toCode),
     ratings: ratings.map((r, i) => ({
       id: `guest-${i}`,
@@ -191,7 +219,7 @@ async function loadGuest(): Promise<ServerState> {
 }
 
 async function loadMember(userId: string): Promise<ServerState> {
-  const [[bathrooms, promotions, codes], profiles, ratings, follows, likes, comments, want, guides, saved, plus, claims, blocked, reported, moderator] =
+  const [[bathrooms, promotions, codes, removed], profiles, ratings, follows, likes, comments, want, guides, saved, plus, claims, blocked, reported, moderator] =
     await Promise.all([
       publicRows(),
       table('profiles', 'id'),
@@ -213,6 +241,7 @@ async function loadMember(userId: string): Promise<ServerState> {
     users: profiles.map((p) => ({ id: p.id, name: p.name, handle: p.handle, city: p.city, bio: p.bio ?? undefined })),
     bathrooms: bathrooms.map(toBathroom),
     promotions: promotions.map(toPromotion),
+    removedPlaceIds: removed.map((r) => r.id),
     codes: codes.map(toCode),
     ratings: ratings.map((r) => ({
       id: r.id,
@@ -284,6 +313,7 @@ export const addBathroom = (b: Bathroom) =>
       access_note: b.accessNote ?? null,
       directions_note: b.directionsNote ?? null,
       amenities: b.amenities ?? [],
+      unconfirmed: b.unconfirmed ?? false,
       created_by: b.createdBy,
     }, { onConflict: 'id', ignoreDuplicates: true }),
   );

@@ -230,6 +230,41 @@ test('only moderators see reports or act on them', async () => {
   assert.equal(again.error?.code, 'user_banned');
 });
 
+test('helpers that would reveal who has Plus are closed to the app', async () => {
+  for (const api of [guest, ana.api]) {
+    assert.ok((await api.rpc('has_plus', { uid: ben.id })).error);
+    assert.ok((await api.rpc('manages', { uid: ben.id, bathroom: places[0] })).error);
+  }
+  assert.ok((await guest.rpc('delete_account')).error);
+});
+
+test('map places can be found by anyone and changed by no one', async () => {
+  const spot = { p_lat: -60, p_lng: 170 };
+  const rows = [
+    { id: crypto.randomUUID(), name: `Café Ünder_${run}`, search: `cafe under_${run}`, kind: 'cafe', access: 'customers', street: '1 Ice St', city: 'Nowhere', lat: -60.001, lng: 170 },
+    { id: crypto.randomUUID(), name: `Polar Gas ${run}`, search: `polar gas ${run}`, kind: 'gas', access: 'customers', street: '', city: 'Nowhere', lat: -60.01, lng: 170 },
+    { id: crypto.randomUUID(), name: `Far Gas ${run}`, search: `far gas ${run}`, kind: 'gas', access: 'customers', street: '', city: 'Nowhere', lat: -62, lng: 170 },
+  ];
+  must(await admin.from('places').insert(rows));
+  const names = (list) => list.map((p) => p.name);
+  assert.deepEqual(names(must(await guest.rpc('places_near', spot))), [rows[0].name, rows[1].name]);
+  assert.deepEqual(names(must(await guest.rpc('search_places', { ...spot, p_query: `gas ${run}` }))), [rows[1].name, rows[2].name]);
+  // % and _ are just characters in a search.
+  assert.equal(must(await guest.rpc('search_places', { ...spot, p_query: `under_${run}` })).length, 1);
+  assert.equal(must(await guest.rpc('search_places', { ...spot, p_query: `under%${run}` })).length, 0);
+  refused(await ana.api.from('places').update({ name: 'Mine' }).eq('id', rows[0].id).select(), 'editing the list');
+  refused(await ana.api.from('places').insert({ ...rows[0], id: crypto.randomUUID() }), 'adding to the list');
+
+  // Someone uses one, it's reported, and a moderator takes it down for good.
+  const copy = { id: rows[0].id, venue: rows[0].name, name: 'Main', place_type: 'cafe', city: 'Nowhere', lat: -60, lng: 170, unconfirmed: true, created_by: ana.id };
+  must(await ana.api.from('bathrooms').insert(copy));
+  must(await admin.from('bathrooms').delete().eq('id', copy.id));
+  assert.deepEqual(names(must(await guest.rpc('places_near', spot))), [rows[1].name]);
+  assert.equal(must(await guest.from('removed_places').select('id').eq('id', copy.id)).length, 1);
+  refused(await ana.api.from('bathrooms').insert(copy), 'putting it back');
+  must(await admin.from('places').delete().like('city', 'Nowhere'));
+});
+
 test('deleting an account removes the person and their visits', async () => {
   must(await cat.api.rpc('delete_account'));
   assert.equal(must(await ana.api.from('profiles').select('id').eq('id', cat.id)).length, 0);

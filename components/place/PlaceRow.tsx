@@ -8,6 +8,7 @@ import { Txt } from '@/components/ui/Txt';
 import { ACCESS } from '@/constants/places';
 import { plural } from '@/lib/format';
 import { formatDistance } from '@/lib/geo';
+import { isUnconfirmed } from '@/lib/places';
 import type { Bathroom } from '@/lib/types';
 import { useAppStore } from '@/store/AppStore';
 import { Colors, Radius, Space } from '@/theme';
@@ -32,6 +33,7 @@ export function PlaceRow({ bathroom, distanceM, score, rank, note, onPress, trai
   const stats = statsFor(bathroom.id);
   const facts = [
     distanceM == null ? bathroom.city : formatDistance(distanceM),
+    ...(isUnconfirmed(bathroom, stats.ratingCount) ? ['not confirmed'] : []),
     ...(stats.friends.length > 0 ? [`ranked by ${plural(stats.friends.length, 'friend')}`] : []),
   ];
   return (

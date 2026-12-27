@@ -11,6 +11,8 @@ import { ScoreTile } from '@/components/ui/ScoreTile';
 import { Txt } from '@/components/ui/Txt';
 import { flatten } from '@/lib/ranking';
 import type { GuideStop } from '@/lib/types';
+import { usePlaceSearch } from '@/components/map/useMapPlaces';
+import { findCity, fold } from '@/lib/cities';
 import { useAppStore } from '@/store/AppStore';
 import { Colors, Font, Radius, Space } from '@/theme';
 
@@ -28,15 +30,16 @@ export default function EditGuideScreen() {
   const [stops, setStops] = useState<GuideStop[]>(existing?.stops ?? (first ? [{ bathroomId: first.id }] : []));
   const [query, setQuery] = useState('');
 
+  usePlaceSearch(query, findCity(area));
   const cities = useMemo(() => [...new Set(bathrooms.map((b) => b.city))], [bathrooms]);
   const picked = new Set(stops.map((s) => s.bathroomId));
 
   // Match the area to a known city when we can. A free-text area shows everything.
   const city = cities.find((c) => c.toLowerCase() === area.trim().toLowerCase());
-  const q = query.trim().toLowerCase();
+  const q = fold(query);
   const candidates = bathrooms
     .filter((b) => !picked.has(b.id))
-    .filter((b) => (q ? `${b.venue} ${b.name} ${b.city}`.toLowerCase().includes(q) : !city || b.city === city))
+    .filter((b) => (q ? fold(`${b.venue} ${b.name} ${b.city}`).includes(q) : !city || b.city === city))
     .sort(
       (a, b) =>
         (scoreOf(meId, b.id) ?? -1) - (scoreOf(meId, a.id) ?? -1) ||

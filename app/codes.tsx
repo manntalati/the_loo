@@ -5,7 +5,7 @@ import { PlaceRow } from '@/components/place/PlaceRow';
 import { Button } from '@/components/ui/Button';
 import { Divider, EmptyState, Screen } from '@/components/ui/Layout';
 import { Txt } from '@/components/ui/Txt';
-import { CITIES, CITY_NAMES } from '@/constants/places';
+import { FEATURED_CITIES, findCity } from '@/lib/cities';
 import { codeStatus } from '@/lib/codes';
 import { plural, timeAgo } from '@/lib/format';
 import { distanceMeters } from '@/lib/geo';
@@ -19,7 +19,7 @@ export default function CodesScreen() {
   const router = useRouter();
   const { bathrooms, codeFor, canSeeCode, plusSince, me } = useAppStore();
   const { location } = useLocation();
-  const origin = location ?? CITIES[me.city] ?? CITIES[CITY_NAMES[0]];
+  const origin = location ?? findCity(me.city) ?? findCity(FEATURED_CITIES[0])!;
 
   const rows = bathrooms
     .flatMap((bathroom) => {

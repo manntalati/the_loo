@@ -2,7 +2,7 @@ import { View } from 'react-native';
 
 import { Chip } from '@/components/ui/Chip';
 import { Field } from '@/components/ui/Field';
-import { CITY_NAMES } from '@/constants/places';
+import { FEATURED_CITIES, searchCities } from '@/lib/cities';
 import type { User } from '@/lib/types';
 import type { ProfileFields as Fields } from '@/store/AppStore';
 import { Space } from '@/theme';
@@ -33,7 +33,7 @@ export function ProfileFieldsForm({ value, onChange }: { value: Fields; onChange
       <View style={{ gap: Space.sm }}>
         <Field label="Home city" value={value.city} onChangeText={(city) => onChange({ ...value, city })} autoCapitalize="words" />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Space.sm }}>
-          {CITY_NAMES.map((city) => (
+          {(value.city ? searchCities(value.city).map((c) => c.name) : FEATURED_CITIES.slice(0, 4)).map((city) => (
             <Chip key={city} label={city} selected={value.city === city} onPress={() => onChange({ ...value, city })} />
           ))}
         </View>

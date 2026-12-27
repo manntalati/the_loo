@@ -2,12 +2,14 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
 
+import { usePlaceSearch } from '@/components/map/useMapPlaces';
 import { PlaceRow, PromotedRow } from '@/components/place/PlaceRow';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import { Divider, LinkRow, Screen, Section } from '@/components/ui/Layout';
 import { ScoreTile } from '@/components/ui/ScoreTile';
 import { Txt } from '@/components/ui/Txt';
+import { fold } from '@/lib/cities';
 import { plural, shortDate } from '@/lib/format';
 import type { Bathroom } from '@/lib/types';
 import { useAppStore } from '@/store/AppStore';
@@ -20,11 +22,12 @@ export default function BusinessScreen() {
   const claimed = claim ? bathroom(claim) : undefined;
   const [query, setQuery] = useState(claimed?.venue ?? '');
 
+  usePlaceSearch(query);
   const managed = managedIds.flatMap((id) => bathroom(id) ?? []);
   const pending = pendingClaimIds.flatMap((id) => bathroom(id) ?? []);
-  const q = query.trim().toLowerCase();
+  const q = fold(query);
   const results = q
-    ? bathrooms.filter((b) => !managedIds.includes(b.id) && !pendingClaimIds.includes(b.id) && `${b.venue} ${b.city}`.toLowerCase().includes(q)).slice(0, 5)
+    ? bathrooms.filter((b) => !managedIds.includes(b.id) && !pendingClaimIds.includes(b.id) && fold(`${b.venue} ${b.city}`).includes(q)).slice(0, 5)
     : [];
   const example = bathroom('b-prairie');
 

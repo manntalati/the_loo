@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useMemo, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { FlatList, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 
@@ -8,15 +8,19 @@ import LooMap from '@/components/map/LooMap';
 import { PlaceRow, PromotedRow } from '@/components/place/PlaceRow';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
-import { Divider, EmptyState } from '@/components/ui/Layout';
+import { Divider, EmptyState, LinkRow } from '@/components/ui/Layout';
 import { usePullToRefresh } from '@/components/ui/refresh';
 import { Txt } from '@/components/ui/Txt';
 import { Wordmark } from '@/components/ui/Eyes';
-import { CITIES, CITY_NAMES, PLACE_TYPES } from '@/constants/places';
+import { PLACE_TYPES } from '@/constants/places';
 import { AMENITY_TAGS } from '@/constants/tags';
-import { distanceMeters } from '@/lib/geo';
+import { findSpot } from '@/lib/area';
+import { FEATURED_CITIES, findCity, fold, searchCities } from '@/lib/cities';
+import { distanceMeters, type LatLng } from '@/lib/geo';
+import { isUnconfirmed } from '@/lib/places';
+import type { PlaceType } from '@/lib/types';
 import { useAppStore } from '@/store/AppStore';
-import { useMapPlaces } from '@/components/map/useMapPlaces';
+import { useMapPlaces, usePlaceSearch } from '@/components/map/useMapPlaces';
 import { useLocation } from '@/store/LocationContext';
 import { Colors, Font, Radius, Space } from '@/theme';
 
@@ -24,6 +28,9 @@ const HERE = 'Near me';
 const NEARBY_RADIUS_M = 40_000;
 /** The urgent pick is the closest place open to anyone that isn't known to be worse than this. */
 const DECENT_SCORE = 5;
+/** More than this and the map is all pins. */
+const MAX_PINS = 80;
+const KIND_FILTERS: PlaceType[] = ['gas', 'restaurant', 'cafe', 'shop', 'transit', 'library', 'hotel', 'venue'];
 
 type Sort = 'closest' | 'best';
 
@@ -34,6 +41,10 @@ export default function NearbyScreen() {
   const { location, status, locate } = useLocation();
 
   const [area, setArea] = useState(HERE);
+  /** Where `area` is, when it's a place we looked up instead of one of our cities. */
+  const [spot, setSpot] = useState<LatLng | null>(null);
+  const [kinds, setKinds] = useState<ReadonlySet<PlaceType>>(new Set<PlaceType>());
+  const [notFound, setNotFound] = useState(false);
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<ReadonlySet<string>>(new Set<string>());
   const [sort, setSort] = useState<Sort>('closest');
@@ -47,18 +58,35 @@ export default function NearbyScreen() {
   }, [locate]);
 
   // Never blocked on permission: fall back to the home city until a fix arrives.
-  const homeCity = CITIES[me.city] ? me.city : CITY_NAMES[0];
+  const homeCity = findCity(me.city)?.name ?? FEATURED_CITIES[0];
   const usingLocation = area === HERE && location != null;
   const shownArea = area === HERE && status === 'unavailable' ? homeCity : area;
-  const origin = usingLocation ? location : (CITIES[shownArea] ?? CITIES[homeCity]);
+  const origin = usingLocation ? location : (spot ?? findCity(shownArea) ?? findCity(homeCity)!);
   const searching = query.trim().length > 0;
+  const cityMatches = searchCities(query);
+  usePlaceSearch(query, origin);
+
+  const goTo = (name: string, at: LatLng | null = null) => {
+    if (name === HERE) locate();
+    setArea(name);
+    setSpot(at);
+    setSelectedId(null);
+    setNotFound(false);
+    setQuery('');
+  };
+  const lookUp = async () => {
+    const name = query.trim();
+    const found = await findSpot(name);
+    if (found) goTo(name, found);
+    else setNotFound(true);
+  };
 
   // Wait to know where we are, so it doesn't load the home city first and then here.
   const settled = area !== HERE || usingLocation || status === 'unavailable';
   const map = useMapPlaces(settled ? origin : null);
 
   const items = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = fold(query);
     return bathrooms
       .map((bathroom) => ({
         bathroom,
@@ -69,12 +97,13 @@ export default function NearbyScreen() {
         // Search covers everywhere. Browsing covers around here.
         if (q) {
           const text = `${bathroom.venue} ${bathroom.name} ${bathroom.city} ${PLACE_TYPES[bathroom.placeType].label}`;
-          if (!text.toLowerCase().includes(q)) return false;
+          if (!fold(text).includes(q)) return false;
         } else if (distanceM > NEARBY_RADIUS_M) {
           return false;
         }
+        if (kinds.size > 0 && !kinds.has(bathroom.placeType)) return false;
         for (const id of filters) {
-          if (id === 'open' ? bathroom.access !== 'public' : !stats.amenities.includes(id)) return false;
+          if (id === 'confirmed' ? isUnconfirmed(bathroom, stats.ratingCount) : id === 'open' ? bathroom.access !== 'public' : !stats.amenities.includes(id)) return false;
         }
         return true;
       })
@@ -83,13 +112,17 @@ export default function NearbyScreen() {
           ? a.distanceM - b.distanceM
           : (b.stats.avgScore ?? -1) - (a.stats.avgScore ?? -1),
       );
-  }, [bathrooms, statsFor, origin, query, filters, sort]);
+  }, [bathrooms, statsFor, origin, query, filters, kinds, sort]);
 
+  const pins = useMemo(
+    () => (items.length > MAX_PINS ? [...items].sort((a, b) => a.distanceM - b.distanceM).slice(0, MAX_PINS) : items),
+    [items],
+  );
   const promoted = searching ? undefined : items.find(({ bathroom }) => promotionFor(bathroom.id));
   const selected = items.find(({ bathroom }) => bathroom.id === selectedId);
   const urgent = [...items]
     .sort((a, b) => a.distanceM - b.distanceM)
-    .find(({ bathroom, stats }) => bathroom.access === 'public' && (stats.avgScore ?? DECENT_SCORE) >= DECENT_SCORE);
+    .find(({ bathroom, stats }) => bathroom.access === 'public' && !isUnconfirmed(bathroom, stats.ratingCount) && (stats.avgScore ?? DECENT_SCORE) >= DECENT_SCORE);
 
   const toggleFilter = (id: string) =>
     setFilters((prev) => {
@@ -97,6 +130,17 @@ export default function NearbyScreen() {
       if (!next.delete(id)) next.add(id);
       return next;
     });
+
+  const toggleKind = (id: PlaceType) =>
+    setKinds((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+
+  // The one you're looking at stays first, even if it isn't a featured one.
+  const chips = [HERE, ...new Set([...(shownArea === HERE ? [] : [shownArea]), homeCity, ...FEATURED_CITIES])];
+  const addPlace = () => router.push({ pathname: '/rank', params: { add: query.trim() || '1' } });
 
   return (
     <View style={styles.screen}>
@@ -109,7 +153,10 @@ export default function NearbyScreen() {
           <Ionicons name="search" size={18} color={Colors.inkFaint} />
           <TextInput
             value={query}
-            onChangeText={setQuery}
+            onChangeText={(text) => {
+              setQuery(text);
+              setNotFound(false);
+            }}
             placeholder="Search a place or city"
             placeholderTextColor={Colors.inkFaint}
             accessibilityLabel="Search bathrooms"
@@ -125,17 +172,13 @@ export default function NearbyScreen() {
         </View>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.stripContent}>
-        {[HERE, ...CITY_NAMES].map((name) => (
+        {chips.map((name) => (
           <Chip
             key={name}
             label={name}
             icon={name === HERE ? 'navigate-outline' : undefined}
             selected={shownArea === name}
-            onPress={() => {
-              if (name === HERE) locate();
-              setArea(name);
-              setSelectedId(null);
-            }}
+            onPress={() => goTo(name, name === area ? spot : null)}
           />
         ))}
       </ScrollView>
@@ -144,7 +187,7 @@ export default function NearbyScreen() {
         <LooMap
           center={origin}
           centerKey={`${shownArea}-${usingLocation}`}
-          pins={items.map(({ bathroom, stats }) => ({
+          pins={pins.map(({ bathroom, stats }) => ({
             id: bathroom.id,
             lat: bathroom.lat,
             lng: bathroom.lng,
@@ -185,11 +228,28 @@ export default function NearbyScreen() {
                   label={sort === 'closest' ? 'Closest' : 'Best rated'}
                   onPress={() => setSort((s) => (s === 'closest' ? 'best' : 'closest'))}
                 />
+                <Chip label="Confirmed" selected={filters.has('confirmed')} onPress={() => toggleFilter('confirmed')} />
                 <Chip label="Open to anyone" selected={filters.has('open')} onPress={() => toggleFilter('open')} />
+                {KIND_FILTERS.map((id) => (
+                  <Chip key={id} label={PLACE_TYPES[id].label} icon={PLACE_TYPES[id].icon} selected={kinds.has(id)} onPress={() => toggleKind(id)} />
+                ))}
                 {AMENITY_TAGS.map((tag) => (
                   <Chip key={tag.id} label={tag.label} selected={filters.has(tag.id)} onPress={() => toggleFilter(tag.id)} />
                 ))}
               </ScrollView>
+              <View style={styles.links}>
+                {cityMatches.map((city) => (
+                  <LinkRow key={`${city.name}-${city.region}`} icon="business-outline" title={`Go to ${city.name}`} detail={city.region} onPress={() => goTo(city.name)} />
+                ))}
+                {searching && cityMatches.length === 0 && Platform.OS !== 'web' ? (
+                  <LinkRow
+                    icon="map-outline"
+                    title={`Look around "${query.trim()}"`}
+                    detail={notFound ? "Couldn't find that on the map" : 'A town, address or landmark'}
+                    onPress={lookUp}
+                  />
+                ) : null}
+              </View>
               {map.state === 'loading' || map.state === 'error' ? (
                 <View style={styles.mapNote}>
                   <Txt variant="meta" tone="soft" accessibilityLiveRegion="polite" style={styles.flex}>
@@ -221,18 +281,30 @@ export default function NearbyScreen() {
           }
           renderItem={({ item }) => <PlaceRow bathroom={item.bathroom} distanceM={item.distanceM} />}
           ItemSeparatorComponent={Divider}
+          ListFooterComponent={
+            items.length > 0 ? (
+              <View style={styles.links}>
+                <LinkRow
+                  icon="add-circle-outline"
+                  title={searching ? `Add "${query.trim()}"` : 'Know one that isn\'t here?'}
+                  detail="Put a bathroom on the map"
+                  onPress={addPlace}
+                />
+              </View>
+            ) : null
+          }
           ListEmptyComponent={
-            filters.size > 0 ? (
+            filters.size + kinds.size > 0 ? (
               <EmptyState
                 title="Nothing matches"
                 body="No bathroom here has everything you picked."
-                action={{ label: 'Clear filters', onPress: () => setFilters(new Set()) }}
+                action={{ label: 'Clear filters', onPress: () => (setFilters(new Set()), setKinds(new Set())) }}
               />
             ) : map.state === 'loading' ? null : (
               <EmptyState
                 title={searching ? 'Not on the map yet' : 'No bathrooms here yet'}
-                body="Add the first one, or pick a city above to look around."
-                action={{ label: 'Add a bathroom', onPress: () => router.push('/rank') }}
+                body="Add the first one, or pick a city to look around."
+                action={{ label: 'Add a bathroom', onPress: addPlace }}
               />
             )
           }
@@ -285,6 +357,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     overflow: 'hidden',
   },
+  links: { paddingHorizontal: Space.lg },
   mapNote: { flexDirection: 'row', alignItems: 'center', gap: Space.md, minHeight: 36, paddingHorizontal: Space.lg, paddingBottom: Space.sm },
   urgent: {
     flexDirection: 'row',
