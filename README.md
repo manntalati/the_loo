@@ -1,4 +1,4 @@
-# loo_look
+# The Loo
 
 Beli for Bathrooms — find a good bathroom near you when you need one; rate it in
 under 30 seconds when you're done. Product definition lives in [SCOPE.md](SCOPE.md).
