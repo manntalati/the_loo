@@ -3,9 +3,6 @@ export interface LatLng {
   lng: number;
 }
 
-/** UIUC Main Quad — used until location permission is granted. */
-export const FALLBACK_LOCATION: LatLng = { lat: 40.1092, lng: -88.2272 };
-
 const EARTH_RADIUS_M = 6371000;
 
 export function distanceMeters(a: LatLng, b: LatLng): number {
@@ -18,9 +15,10 @@ export function distanceMeters(a: LatLng, b: LatLng): number {
   return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(h));
 }
 
-/** US units: "450 ft" under ~1000 ft, otherwise "0.4 mi". */
+/** US units: "450 ft" under ~1000 ft, then "0.4 mi", then whole miles from 10 up. */
 export function formatDistance(meters: number): string {
   const feet = meters * 3.28084;
   if (feet < 1000) return `${Math.max(10, Math.round(feet / 10) * 10)} ft`;
-  return `${(meters / 1609.34).toFixed(1)} mi`;
+  const miles = meters / 1609.34;
+  return miles < 10 ? `${miles.toFixed(1)} mi` : `${Math.round(miles).toLocaleString('en-US')} mi`;
 }

@@ -1,105 +1,72 @@
-# loo_look — Scope
+# The Loo: scope
 
-**One-liner:** Beli for bathrooms. Find a good bathroom near you when you need one; rate it in under 30 seconds when you're done.
+**One-liner:** Beli for bathrooms. Find a good one when you need it, rank it when
+you're done, and see where your friends go.
 
 ## Positioning
 
-Beli's primary surface is a social feed. Ours is not. The primary use case is urgency —
-"I need to go, now, and I have standards" — so the home screen is a map/list of nearby
-bathrooms ranked by distance and rating, with one-tap amenity filters. The social layer
-(friends, tagging, feed) is a later layer on top of a utility that works solo.
+The home tab is still a map, not a feed. Someone opening the app usually needs a
+bathroom now, so Nearby comes first and nothing sits in front of it, including
+sign-up. Signed out, you can find a bathroom, see its score and get directions.
+Everything else asks for an account. Ranking, friends and guides are why people come back.
 
 ## Core loops
 
-Each loop has a speed budget. If a design change blows the budget, it's wrong.
+**Find, under 10 seconds.** Open, see what's near, tap, get directions. "Need to go
+now?" picks the closest place that's open to anyone and decent.
 
-### Find (read path — under 10 seconds)
-1. Open app → map/list of nearby bathrooms, sorted by distance × rating.
-2. Optional: tap filter chips (bidet, accessible, gender-neutral, free, etc.).
-3. Tap a bathroom → profile: score, amenities, photos, access info ("code is 2413",
-   "ask barista for key"), recent reviews.
-4. Tap directions.
+**Rank, under 30 seconds.** Pick the place, choose liked / fine / didn't like, answer
+a few "which was better?" questions, get a score. Tags, notes and photos are optional.
 
-### Rate (write path — under 30 seconds)
-1. Tap "+" → location snaps to nearest known bathroom (or create a new one).
-2. Score it.
-3. Tap amenity/condition chips — no typing required.
-4. Optional: photo, caption, tag friends (v1).
-5. Post.
+**Share.** Follow people, see their visits, build a guide for an area.
 
-## Tag taxonomy — two kinds, modeled separately
+## How scoring works
 
-**Persistent amenities** — properties of the bathroom. Aggregated across ratings onto
-the bathroom profile (majority of raters tag "bidet" → the bathroom has a bidet).
-Used for *filtering*.
+Nobody types a number. Each person has one ranked list in three buckets, and the
+score comes from position: liked is 6.7 to 10, fine is 3.4 to 6.6, didn't like is 0 to
+3.3. A bucket of 20 takes at most five questions. A bathroom's score is the average of
+everyone's, with a separate average for the people you follow.
 
-- Jet spray / bidet
-- Toilet paper ply (1/2/3/4-ply)
-- Changing table
-- Accessible stall
-- Gender-neutral
-- Free vs. customers-only vs. code required
-- Single-occupancy / lockable
-- Hand dryer vs. paper towels
+## The Loo Plus, $4.99 a month
 
-**Visit conditions** — properties of one visit. Belong to the individual rating and
-average into the score over time. Used for *quality*.
+Shows door codes. Anyone can add a code or report that one stopped working. The
+newest three votes decide whether a code is trusted. You can always see a code you
+added yourself. The server holds the digits back from everyone else.
 
-- Cleanliness
-- Stocked (TP, soap, towels)
-- Line / wait
-- Smell
-- Working lock / stall privacy
+## Promotions for businesses
 
-## Release cut
+A business claims its place and runs an offer. It gets the top slot in Nearby, a
+ringed map pin and an offer card people show at the counter.
 
-### v0 — utility, usable by two people
-- Map + nearby list with distance/rating sort
-- Amenity filter chips
-- Bathroom profile page (aggregate score, amenities, photos, access info, reviews)
-- Add a bathroom (drop pin / snap to venue)
-- Quick-rate flow: score + chips + optional photo/caption
-- Lightweight local profile (name only — no auth wall in front of the core loop)
-- Seeded map data (see below)
-
-### v1 — social
-- Real accounts + auth
-- Friends
-- Tag friends on a rating
-- Feed of friends' ratings
-
-### Later
-- Leaderboards / badges ("Porcelain Throne" tiers)
-- Saved lists ("airport bathrooms I trust")
-- Crowd-sourced door codes with freshness voting
-- Beli-style comparative ranking instead of absolute scores
-- Android / web
+- Always labeled "Promoted".
+- Changes placement, never the score.
+- A business can hide its door code from the app.
 
 ## Decisions made
 
 | Decision | Choice | Why |
 |---|---|---|
-| Platform | React Native + Expo | One codebase, runs on both founders' iPhones via Expo Go today, fast iteration, App Store path later. |
-| MVP scope | Utility first | Prove find + rate solo before building the social layer. |
-| Seed data | Import + user-generated | Seed from Refuge Restrooms API and OpenStreetMap `amenity=toilets` so the map isn't empty on day one; users add and correct entries. |
+| Platform | React Native and Expo, SDK 54 | One codebase for iPhone and Android, and it runs in the App Store version of Expo Go. |
+| Scoring | Comparisons, not a slider | It's what makes Beli's numbers mean something. |
+| Look | Cobalt blue on white, orange for promotions | The blue of a restroom sign, and nothing like Beli's green. Orange only ever means paid. |
+| Server | Supabase, with the rules in the database | The app's key is public, so the database has to be what says no. |
+| Privacy | Signed-out visitors never see who went where | Where someone uses the bathroom is personal. Members can see each other's visits. |
+| Theme | Light only for now | One theme done well first. |
 
-## Proposals (not yet locked)
+## Before launch
 
-- **Rating scale:** 10-point (0.0–10.0, one decimal) — Beli-familiar, more resolution
-  than stars, still one tap on a slider.
-- **Backend:** Supabase — Postgres + PostGIS for "bathrooms within X meters" queries,
-  built-in auth for v1, storage for photos, generous free tier.
-- **Maps:** Apple Maps via `react-native-maps` default provider on iOS — free, native feel.
-
-## Data model sketch
-
-- **Bathroom** — id, name, venue/host name, lat/lng, access type (public / customers /
-  code), floor/directions note, aggregate score, aggregated amenities, created_by.
-- **Rating** — id, bathroom_id, user_id, score, amenity tags, condition tags, photos,
-  caption, tagged_user_ids (v1), created_at.
-- **User** — id, display name, avatar; auth + friends in v1.
-
-## Design direction (deferred)
-
-iOS-native dark mode conventions. No custom color system or brand theming until the
-functionality above is built and the flows are proven. Revisit after v0.
+1. **Payments.** In-app purchase through RevenueCat, in `lib/billing.ts`, with a webhook
+   that writes to `subscriptions`. Then turn off `free_plus_preview`.
+2. **Email.** An email provider, so password resets reach people. Then turn on email
+   confirmation.
+3. **Safety.** Reporting, blocking and a moderator screen are built. Apple also expects
+   community rules people agree to at sign-up, a way to contact you, a filter for
+   objectionable posts, and prompt action on reports. Private profiles belong here too.
+4. **Map data.** 634 cities are loaded, but "restaurant" only means "probably has a
+   bathroom". Coverage is thin in much of China and in conflict zones. Look at Refuge
+   Restrooms for confirmed ones, move off the free map servers, and add a credits screen.
+5. **Business side.** Decide how to prove someone owns a place (approval is by hand
+   today), set a price, and check Apple's rules on selling ads inside the app.
+6. **Load less.** The app downloads every bathroom and ranking when it opens. That's
+   fine for a few thousand. Past that, load by area (PostGIS) and page the feed.
+7. **Sign in with Apple.** Quicker than a password, and required if you add Google.

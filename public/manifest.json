@@ -1,13 +1,13 @@
 {
-  "name": "Loo Look",
-  "short_name": "Loo Look",
-  "description": "Beli for bathrooms — find a good bathroom near you when you need one; rate it in under 30 seconds.",
+  "name": "The Loo",
+  "short_name": "The Loo",
+  "description": "Find a good bathroom near you, rank it, and see where your friends go.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#000000",
-  "theme_color": "#000000",
+  "background_color": "#FAFBFE",
+  "theme_color": "#1E40AF",
   "icons": [
     {
       "src": "/icon-192.png",

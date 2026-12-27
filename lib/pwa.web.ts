@@ -35,8 +35,8 @@ export function setupPwa(): void {
   const appleMeta: Array<[string, string]> = [
     ['apple-mobile-web-app-capable', 'yes'],
     ['mobile-web-app-capable', 'yes'],
-    ['apple-mobile-web-app-status-bar-style', 'black-translucent'],
-    ['apple-mobile-web-app-title', 'Loo Look'],
+    ['apple-mobile-web-app-status-bar-style', 'default'],
+    ['apple-mobile-web-app-title', 'The Loo'],
   ];
   for (const [name, content] of appleMeta) {
     ensureTag(`meta[name="${name}"]`, () => {

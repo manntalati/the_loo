@@ -27,7 +27,7 @@ export const AMENITY_TAGS: AmenityTag[] = [
 ];
 
 // Visit conditions — properties of one visit. Belong to the individual rating
-// and shade its score; never used for filtering.
+// and are never used for filtering.
 export const CONDITION_TAGS: ConditionTag[] = [
   { id: 'spotless', label: 'Spotless', icon: 'sparkles-outline', polarity: 'good' },
   { id: 'stocked', label: 'Fully stocked', icon: 'checkmark-circle-outline', polarity: 'good' },

@@ -1,35 +1,53 @@
 {
   "expo": {
-    "name": "Loo Look",
-    "slug": "loo-look",
-    "version": "0.1.0",
+    "name": "The Loo",
+    "slug": "the-loo",
+    "version": "0.2.0",
     "orientation": "portrait",
-    "scheme": "loolook",
-    "userInterfaceStyle": "dark",
+    "scheme": "theloo",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#FAFBFE",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": false
     },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon-foreground.png",
+        "backgroundColor": "#1E40AF"
+      }
+    },
     "web": {
       "bundler": "metro",
       "output": "single",
-      "favicon": "./assets/icon-192.png",
-      "themeColor": "#000000",
-      "backgroundColor": "#000000",
-      "display": "standalone",
-      "name": "Loo Look",
-      "shortName": "Loo Look",
-      "description": "Beli for bathrooms — find a good bathroom near you.",
-      "orientation": "portrait",
-      "startUrl": "/",
-      "scope": "/"
+      "favicon": "./public/icon-192.png",
+      "name": "The Loo",
+      "shortName": "The Loo",
+      "themeColor": "#1E40AF",
+      "backgroundColor": "#FAFBFE"
     },
     "plugins": [
       "expo-router",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/icon-foreground.png",
+          "backgroundColor": "#1E40AF",
+          "imageWidth": 220
+        }
+      ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Loo Look uses your location to find bathrooms near you."
+          "locationWhenInUsePermission": "The Loo uses your location to find bathrooms near you."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "The Loo lets you add a photo when you rank a bathroom."
         }
       ]
     ]

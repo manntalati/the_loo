@@ -1,5 +1,5 @@
 // Minimal service worker: enables PWA installability and offline shell caching.
-const CACHE = 'loo-look-v2';
+const CACHE = 'the-loo-v1';
 const APP_SHELL = ['/', '/manifest.json', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (event) => {

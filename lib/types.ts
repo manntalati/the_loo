@@ -1,44 +1,143 @@
 export type AccessType = 'public' | 'customers' | 'code';
 
+export type PlaceType =
+  | 'library'
+  | 'gas'
+  | 'restaurant'
+  | 'cafe'
+  | 'shop'
+  | 'transit'
+  | 'park'
+  | 'hotel'
+  | 'venue'
+  | 'campus'
+  | 'public';
+
 export interface Bathroom {
   id: string;
-  /** Which bathroom within the venue, e.g. "Basement — Quiet Floor". */
+  /** Which bathroom within the venue, e.g. "Basement, quiet floor". */
   name: string;
   /** Host venue, e.g. "Grainger Engineering Library". */
   venue: string;
+  placeType: PlaceType;
+  /** Display area, e.g. "Champaign". Guides and filters group by this. */
+  city: string;
   lat: number;
   lng: number;
   access: AccessType;
-  /** How to get in, e.g. "Code on receipt", "Ask barista for key". */
+  /** How to get in, e.g. "Code on receipt". Never put the code itself here. */
   accessNote?: string;
-  /** How to find it once inside, e.g. "Past the info desk, down the stairs". */
+  /** How to find it once inside. */
   directionsNote?: string;
-  /**
-   * Persistent amenity ids known at import time (e.g. from OpenStreetMap tags),
-   * before anyone has rated it. Merged with rating-aggregated amenities in the
-   * store so imported bathrooms still surface in amenity filters.
-   */
+  /** Listed on a map, but nobody has said there's a bathroom. Ranking it settles that. */
+  unconfirmed?: boolean;
+  /** Known from the map before anyone has ranked it. Raters' tags are added to these. */
   amenities?: string[];
+  /** The venue asked us not to share its door code. */
+  codeOptOut?: boolean;
   createdBy: string;
   createdAt: string; // ISO 8601
 }
 
+/** The first question in the rank flow. Comparisons only happen within a bucket. */
+export type Bucket = 'liked' | 'fine' | 'disliked';
+
+/** One person's bathroom ids, best first, in each bucket. Scores derive from this. */
+export type Ranking = Record<Bucket, string[]>;
+
+/** One person's log of one bathroom. The score is not stored: see lib/ranking.ts. */
 export interface Rating {
   id: string;
   bathroomId: string;
   userId: string;
-  /** 0–10, one decimal. */
-  score: number;
-  /** Persistent amenity tag ids — aggregate onto the bathroom (see constants/tags.ts). */
   amenities: string[];
-  /** Visit-condition tag ids — belong to this rating only. */
   conditions: string[];
   caption?: string;
   photoUri?: string;
-  createdAt: string; // ISO 8601
+  /** People they went with. */
+  withUserIds?: string[];
+  createdAt: string;
+}
+
+export interface Comment {
+  id: string;
+  ratingId: string;
+  userId: string;
+  text: string;
+  createdAt: string;
 }
 
 export interface User {
   id: string;
   name: string;
+  handle: string;
+  city: string;
+  bio?: string;
+}
+
+export interface GuideStop {
+  bathroomId: string;
+  note?: string;
+}
+
+export interface Guide {
+  id: string;
+  ownerId: string;
+  title: string;
+  /** Area the guide covers. Free text, so a neighborhood or road trip works too. */
+  area: string;
+  description?: string;
+  stops: GuideStop[];
+  createdAt: string;
+}
+
+export interface CodeVote {
+  mine: boolean;
+  worked: boolean;
+  at: string;
+}
+
+export interface DoorCode {
+  id: string;
+  bathroomId: string;
+  /** null when the server is holding it back because I don't have Plus. */
+  code: string | null;
+  /** I added it. Who added the others is never shown. */
+  mine: boolean;
+  createdAt: string;
+  votes: CodeVote[];
+}
+
+export interface Promotion {
+  id: string;
+  bathroomId: string;
+  headline: string;
+  /** What the visitor gets, e.g. "Free coffee refill". */
+  offer: string;
+  createdBy: string;
+  startsAt: string;
+  endsAt: string;
+  views: number;
+  directions: number;
+  offersShown: number;
+}
+
+export type ReportTarget = 'rating' | 'comment' | 'guide' | 'profile' | 'bathroom';
+export type ReportReason = 'privacy' | 'harassment' | 'sexual' | 'hate' | 'spam' | 'wrong' | 'other';
+
+/** One reported thing, as a moderator sees it. */
+export interface OpenReport {
+  type: ReportTarget;
+  targetId: string;
+  authorId: string | null;
+  /** null if they've since left. */
+  author: { name: string; handle: string } | null;
+  /** What it said when it was reported. */
+  copy: string;
+  photoUri?: string;
+  photoPath?: string;
+  reasons: ReportReason[];
+  notes: string[];
+  count: number;
+  firstAt: string;
 }
