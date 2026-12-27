@@ -8,7 +8,6 @@ import { Button, IconButton } from '@/components/ui/Button';
 import { Divider, EmptyState, Screen } from '@/components/ui/Layout';
 import { TileCover } from '@/components/ui/TileCover';
 import { Txt } from '@/components/ui/Txt';
-import { ME } from '@/data/mock';
 import { plural } from '@/lib/format';
 import { useAppStore } from '@/store/AppStore';
 import { Colors, Radius, Space } from '@/theme';
@@ -17,7 +16,7 @@ export default function GuideScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const { guides, savedGuideIds, user, bathroom, statsFor, scoreOf, toggleSavedGuide } = useAppStore();
+  const { meId, guides, savedGuideIds, user, bathroom, statsFor, scoreOf, toggleSavedGuide } = useAppStore();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const guide = guides.find((g) => g.id === id);
 
@@ -29,7 +28,7 @@ export default function GuideScreen() {
     );
   }
 
-  const mine = guide.ownerId === ME;
+  const mine = guide.ownerId === meId;
   const saved = savedGuideIds.includes(guide.id);
   const owner = user(guide.ownerId);
   const stops = guide.stops.flatMap((stop) => {
@@ -51,7 +50,7 @@ export default function GuideScreen() {
       <Stack.Screen
         options={{
           title: '',
-          headerRight: () => <IconButton icon="share-outline" label="Share guide" color={Colors.aubergine} onPress={share} />,
+          headerRight: () => <IconButton icon="share-outline" label="Share guide" color={Colors.primaryText} onPress={share} />,
         }}
       />
       <Screen>
@@ -62,7 +61,7 @@ export default function GuideScreen() {
           <Txt variant="display">{guide.title}</Txt>
           <Txt tone="soft">
             {guide.area} · {plural(stops.length, 'stop')} · by{' '}
-            <Txt variant="strong" tone="aubergine" onPress={() => router.push(mine ? '/you' : `/user/${guide.ownerId}`)}>
+            <Txt variant="strong" tone="primary" onPress={() => router.push(mine ? '/you' : `/user/${guide.ownerId}`)}>
               {mine ? 'you' : owner?.name}
             </Txt>
           </Txt>
@@ -94,7 +93,7 @@ export default function GuideScreen() {
         )}
         <View style={styles.bleed}>
           {stops.map((stop, i) => (
-            <View key={stop.bathroomId} style={stop.bathroomId === selectedId && { backgroundColor: Colors.tileWash }}>
+            <View key={stop.bathroomId} style={stop.bathroomId === selectedId && { backgroundColor: Colors.tintWash }}>
               {i > 0 ? <Divider /> : null}
               <PlaceRow bathroom={stop.place} rank={i + 1} note={stop.note} score={scoreOf(guide.ownerId, stop.bathroomId) ?? undefined} />
             </View>

@@ -78,7 +78,7 @@ export function NewPlaceForm({ draft, onChange }: { draft: PlaceDraft; onChange:
             span={0.006}
           />
           <View style={[styles.crosshair, { pointerEvents: 'none' }]}>
-            <Ionicons name="location" size={38} color={Colors.aubergine} style={styles.pin} />
+            <Ionicons name="location" size={38} color={Colors.primaryText} style={styles.pin} />
           </View>
         </View>
         <Txt variant="meta" tone="faint">

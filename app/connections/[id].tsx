@@ -35,4 +35,4 @@ export default function ConnectionsScreen() {
   );
 }
 
-const styles = StyleSheet.create({ screen: { flex: 1, backgroundColor: Colors.porcelain } });
+const styles = StyleSheet.create({ screen: { flex: 1, backgroundColor: Colors.background } });

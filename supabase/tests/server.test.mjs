@@ -1,0 +1,169 @@
+// Runs against a local Supabase: `npx supabase start`, then `npm run test:server`.
+// Uses the same public key the app does, so passing here means the rules hold for
+// anyone who takes the key out of the app.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { before, test } from 'node:test';
+
+import { createClient } from '@supabase/supabase-js';
+
+const env = JSON.parse(
+  execFileSync('npx', ['supabase', 'status', '-o', 'json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }),
+);
+const client = (key) => createClient(env.API_URL, key, { auth: { persistSession: false, autoRefreshToken: false } });
+const admin = client(env.SERVICE_ROLE_KEY ?? env.SECRET_KEY);
+const guest = client(env.ANON_KEY ?? env.PUBLISHABLE_KEY);
+
+const run = randomUUID().slice(0, 6);
+const must = ({ data, error }) => {
+  assert.equal(error, null, error?.message);
+  return data;
+};
+const refused = ({ data, error }, what) => {
+  const empty = data == null || (Array.isArray(data) && data.length === 0);
+  assert.ok(error != null || empty, `${what} should be refused, got ${JSON.stringify(data)}`);
+  return error;
+};
+
+async function member(name) {
+  const api = client(env.ANON_KEY ?? env.PUBLISHABLE_KEY);
+  const { user } = must(await api.auth.signUp({ email: `${name}-${run}@example.com`, password: 'correct horse 9' }));
+  must(await api.from('profiles').insert({ id: user.id, name, handle: `${name}_${run}`, city: 'Champaign' }));
+  return { api, id: user.id };
+}
+const rank = (who, bathroomId, bucket, index, extra = {}) =>
+  who.api.rpc('rank_bathroom', {
+    p_id: randomUUID(), p_bathroom_id: bathroomId, p_bucket: bucket, p_index: index,
+    p_amenities: [], p_conditions: [], p_caption: null, p_photo_path: null, p_with_user_ids: [], ...extra,
+  });
+const listOf = async (reader, userId, bucket) =>
+  must(await reader.from('ratings').select('bathroom_id, position').eq('user_id', userId).eq('bucket', bucket).order('position'));
+
+let ana, ben, cat, places;
+before(async () => {
+  [ana, ben, cat] = await Promise.all(['ana', 'ben', 'cat'].map(member));
+  places = [];
+  for (const venue of ['One', 'Two', 'Three', 'Four']) {
+    const id = randomUUID();
+    must(await ana.api.from('bathrooms').insert({
+      id, venue: `${venue} ${run}`, name: 'Main', place_type: 'cafe', city: 'Champaign', lat: 40.1, lng: -88.2, created_by: ana.id,
+    }));
+    places.push(id);
+  }
+});
+
+test('ranking keeps a tidy order that other members can read', async () => {
+  const [a, b, c, d] = places;
+  must(await rank(ana, a, 'liked', 0));
+  must(await rank(ana, b, 'liked', 0));
+  must(await rank(ana, c, 'liked', 1));
+  must(await rank(ana, d, 'liked', 99)); // past the end lands last
+  assert.deepEqual((await listOf(ben.api, ana.id, 'liked')).map((r) => r.bathroom_id), [b, c, a, d]);
+
+  must(await rank(ana, d, 'liked', 0)); // move within a bucket
+  must(await rank(ana, c, 'fine', 0)); // move across buckets
+  const liked = await listOf(ben.api, ana.id, 'liked');
+  assert.deepEqual(liked.map((r) => r.bathroom_id), [d, b, a]);
+  assert.deepEqual(liked.map((r) => r.position), [0, 1, 2]);
+
+  must(await ana.api.rpc('unrank_bathroom', { p_bathroom_id: b }));
+  assert.deepEqual((await listOf(ana.api, ana.id, 'liked')).map((r) => r.position), [0, 1]);
+});
+
+test('ranking several places at the same moment never collides', async () => {
+  const results = await Promise.all(places.map((id) => rank(cat, id, 'fine', 0)));
+  results.forEach(must);
+  assert.deepEqual((await listOf(cat.api, cat.id, 'fine')).map((r) => r.position), [0, 1, 2, 3]);
+});
+
+test('signed-out visitors get scores for the map and nothing about people', async () => {
+  assert.ok(must(await guest.from('bathrooms').select('id')).length >= 4);
+  const rows = must(await guest.rpc('guest_ratings'));
+  assert.ok(rows.length > 0);
+  assert.deepEqual(Object.keys(rows[0]).sort(), ['amenities', 'bathroom_id', 'bucket', 'position', 'rater']);
+  for (const table of ['profiles', 'ratings', 'follows', 'likes', 'comments', 'guides', 'door_codes', 'app_settings']) {
+    refused(await guest.from(table).select('*'), `guest reading ${table}`);
+  }
+  refused(await guest.rpc('rank_bathroom', {}), 'guest ranking');
+  refused(await guest.rpc('delete_account'), 'guest deleting');
+});
+
+test('nobody can act as somebody else', async () => {
+  refused(await ben.api.from('follows').insert({ follower_id: ana.id, followee_id: ben.id }), 'forged follow');
+  refused(await ben.api.from('profiles').update({ name: 'Hacked' }).eq('id', ana.id).select(), 'editing a profile');
+  refused(await ben.api.from('ratings').insert({ user_id: ana.id, bathroom_id: places[1], bucket: 'liked', position: 9 }), 'forged rating');
+  refused(await ben.api.from('ratings').delete().eq('user_id', ana.id).select(), 'deleting ratings');
+  refused(await ben.api.from('bathrooms').update({ venue: 'Hacked' }).eq('id', places[0]).select(), 'editing a bathroom');
+  refused(await rank(ben, places[0], 'liked', 0, { p_photo_path: `${ana.id}/x.jpg` }), "using someone's photo");
+
+  const guideId = randomUUID();
+  must(await ana.api.from('guides').insert({ id: guideId, owner_id: ana.id, title: 'Quad', area: 'Champaign', stops: [{ bathroomId: places[0] }] }));
+  refused(await ben.api.from('guides').update({ title: 'Hacked' }).eq('id', guideId).select(), 'editing a guide');
+  assert.equal(must(await ben.api.from('guides').select('title').eq('id', guideId).single()).title, 'Quad');
+});
+
+test('usernames are unique and tidy', async () => {
+  const taken = await ben.api.from('profiles').update({ handle: `ana_${run}` }).eq('id', ben.id);
+  assert.equal(taken.error?.code, '23505');
+  assert.equal((await ben.api.from('profiles').update({ handle: 'No Spaces!' }).eq('id', ben.id)).error?.code, '23514');
+});
+
+test('door codes stay hidden until you have Plus', async () => {
+  const place = places[0];
+  const seenBy = async (who) => must(await who.rpc('list_codes')).find((c) => c.bathroom_id === place);
+  must(await ana.api.rpc('add_code', { p_bathroom_id: place, p_code: '4821' }));
+
+  assert.equal((await seenBy(ana.api)).code, '4821', 'you see your own');
+  const hidden = await seenBy(ben.api);
+  assert.equal(hidden.code, null);
+  assert.equal((await seenBy(guest)).code, null);
+  refused(await ben.api.from('door_codes').select('*'), 'reading codes directly');
+  refused(await ben.api.from('subscriptions').insert({ user_id: ben.id, source: 'x', active_until: '2099-01-01' }), 'granting yourself Plus');
+  assert.ok((await ben.api.rpc('vote_code', { p_code_id: hidden.id, p_worked: false })).error, 'voting on a hidden code');
+
+  must(await ben.api.rpc('set_plus_preview', { p_active: true }));
+  assert.equal((await seenBy(ben.api)).code, '4821');
+  must(await ben.api.rpc('vote_code', { p_code_id: hidden.id, p_worked: false }));
+  assert.equal((await seenBy(ben.api)).votes.length, 2);
+
+  must(await admin.from('subscriptions').update({ active_until: '2020-01-01' }).eq('user_id', ben.id));
+  assert.equal((await seenBy(ben.api)).code, null, 'hidden again once it lapses');
+});
+
+test('businesses can do nothing until a claim is approved', async () => {
+  const place = places[0];
+  const promote = () => ben.api.rpc('start_promotion', {
+    p_id: randomUUID(), p_bathroom_id: place, p_headline: 'Spotless', p_offer: 'Free refill',
+    p_ends_at: new Date(Date.now() + 7 * 864e5).toISOString(),
+  });
+  refused(await ben.api.from('business_claims').insert({ user_id: ben.id, bathroom_id: place, status: 'approved' }), 'self-approving');
+  must(await ben.api.from('business_claims').insert({ user_id: ben.id, bathroom_id: place }));
+  refused(await ben.api.from('business_claims').update({ status: 'approved' }).eq('user_id', ben.id).select(), 'self-approving later');
+  assert.ok((await promote()).error, 'promoting while pending');
+
+  must(await admin.from('business_claims').update({ status: 'approved' }).eq('user_id', ben.id));
+  must(await promote());
+  assert.equal(must(await guest.from('promotions').select('offer').eq('bathroom_id', place)).length, 1);
+  refused(await cat.api.from('promotions').update({ views: 9999 }).eq('bathroom_id', place).select(), 'faking views');
+
+  must(await ben.api.rpc('set_code_opt_out', { p_bathroom_id: place, p_opt_out: true }));
+  assert.equal(must(await ana.api.rpc('list_codes')).some((c) => c.bathroom_id === place), false);
+  assert.ok((await cat.api.rpc('add_code', { p_bathroom_id: place, p_code: '1111' })).error, 'adding back an opted-out code');
+});
+
+test('photos go only in your own folder', async () => {
+  const jpg = new Blob([new Uint8Array([255, 216, 255, 217])], { type: 'image/jpeg' });
+  must(await ana.api.storage.from('photos').upload(`${ana.id}/a.jpg`, jpg));
+  refused(await ben.api.storage.from('photos').upload(`${ana.id}/b.jpg`, jpg), "writing to someone's folder");
+  await ben.api.storage.from('photos').remove([`${ana.id}/a.jpg`]);
+  assert.equal(must(await ana.api.storage.from('photos').list(ana.id)).length, 1, 'still there after a stranger tried to delete it');
+  must(await ana.api.storage.from('photos').remove([`${ana.id}/a.jpg`]));
+});
+
+test('deleting an account removes the person and their visits', async () => {
+  must(await cat.api.rpc('delete_account'));
+  assert.equal(must(await ana.api.from('profiles').select('id').eq('id', cat.id)).length, 0);
+  assert.equal(must(await ana.api.from('ratings').select('id').eq('user_id', cat.id)).length, 0);
+  assert.ok((await cat.api.auth.signInWithPassword({ email: `cat-${run}@example.com`, password: 'correct horse 9' })).error);
+});

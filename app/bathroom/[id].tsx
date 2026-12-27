@@ -14,7 +14,6 @@ import { ScoreTile } from '@/components/ui/ScoreTile';
 import { Txt } from '@/components/ui/Txt';
 import { ACCESS, PLACE_TYPES } from '@/constants/places';
 import { amenityById, type IoniconName } from '@/constants/tags';
-import { ME } from '@/data/mock';
 import { formatScore, plural } from '@/lib/format';
 import { useAppStore } from '@/store/AppStore';
 import { Colors, Radius, Space } from '@/theme';
@@ -43,7 +42,7 @@ export default function BathroomScreen() {
 
   const stats = store.statsFor(id);
   const ratings = store.ratingsFor(id);
-  const friendRatings = ratings.filter((r) => r.userId === ME || store.isFollowing(r.userId));
+  const friendRatings = ratings.filter((r) => r.userId === store.meId || store.isFollowing(r.userId));
   const otherRatings = ratings.filter((r) => !friendRatings.includes(r));
   const inGuides = guides.filter((g) => g.stops.some((s) => s.bathroomId === id));
   const saved = wantToGo.includes(id);
@@ -71,13 +70,13 @@ export default function BathroomScreen() {
           title: PLACE_TYPES[bathroom.placeType].label,
           headerRight: () => (
             <View style={styles.headerRight}>
-              <IconButton icon="share-outline" label="Share" color={Colors.aubergine} onPress={share} />
+              <IconButton icon="share-outline" label="Share" color={Colors.primaryText} onPress={share} />
               <IconButton
                 icon={saved ? 'bookmark' : 'bookmark-outline'}
                 label={saved ? 'Remove from want to go' : 'Save to want to go'}
                 selected={saved}
-                color={Colors.aubergine}
-                onPress={() => store.toggleWantToGo(id)}
+                color={Colors.primaryText}
+                onPress={() => (store.signedIn ? store.toggleWantToGo(id) : router.push('/welcome'))}
               />
             </View>
           ),
@@ -137,8 +136,19 @@ export default function BathroomScreen() {
         {ratings.length === 0 ? (
           <EmptyState title="Nobody has ranked this one" body="Go first and set the bar." />
         ) : null}
-        <Ratings title="From you and friends" ratings={friendRatings} />
-        <Ratings title={friendRatings.length ? 'From everyone else' : 'From everyone'} ratings={otherRatings} />
+        {store.signedIn ? (
+          <>
+            <Ratings title="From you and friends" ratings={friendRatings} />
+            <Ratings title={friendRatings.length ? 'From everyone else' : 'From everyone'} ratings={otherRatings} />
+          </>
+        ) : ratings.length ? (
+          <LinkRow
+            icon="people-outline"
+            title="See what people said"
+            detail="Sign in for reviews, photos and friends' scores"
+            onPress={() => router.push('/welcome')}
+          />
+        ) : null}
 
         <Section title="Guides" action={{ label: 'Add to a guide', onPress: () => router.push({ pathname: '/guide/add', params: { bathroomId: id } }) }}>
           {inGuides.length ? (
@@ -199,7 +209,7 @@ function ScoreColumn({ label, detail, score }: { label: string; detail: string; 
 function Fact({ icon, text }: { icon: IoniconName; text: string }) {
   return (
     <View style={styles.fact}>
-      <Ionicons name={icon} size={20} color={Colors.aubergine} />
+      <Ionicons name={icon} size={20} color={Colors.primaryText} />
       <Txt style={styles.flex}>{text}</Txt>
     </View>
   );

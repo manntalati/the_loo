@@ -11,7 +11,10 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
+import { SignInPrompt } from '@/components/account/SignInPrompt';
 import { IconButton } from '@/components/ui/Button';
+import { EmptyState, Screen } from '@/components/ui/Layout';
+import { Notice } from '@/components/ui/Notice';
 import { AppStoreProvider, useAppStore } from '@/store/AppStore';
 import { LocationProvider } from '@/store/LocationContext';
 import { Colors, Font } from '@/theme';
@@ -22,11 +25,11 @@ const navTheme = {
   ...DefaultTheme,
   colors: {
     ...DefaultTheme.colors,
-    background: Colors.porcelain,
-    card: Colors.porcelain,
+    background: Colors.background,
+    card: Colors.background,
     text: Colors.ink,
     border: Colors.line,
-    primary: Colors.aubergine,
+    primary: Colors.primary,
   },
 };
 
@@ -38,11 +41,22 @@ const sheet = (title: string) => ({
     <IconButton
       icon="close"
       label="Close"
-      color={Colors.aubergine}
+      color={Colors.primaryText}
       onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
     />
   ),
 });
+
+/** What works signed out. Every other screen asks you to sign in. */
+const OPEN_TO_GUESTS = new Set([
+  '(tabs)', // Decides for each tab itself.
+  'welcome',
+  'sign-in',
+  'finish-profile',
+  'bathroom/[id]',
+  'codes',
+  'plus',
+]);
 
 export const unstable_settings = { initialRouteName: '(tabs)' };
 
@@ -52,6 +66,7 @@ export default function RootLayout() {
       <LocationProvider>
         <ThemeProvider value={navTheme}>
           <Navigator />
+          <Notice />
           <StatusBar style="dark" />
         </ThemeProvider>
       </LocationProvider>
@@ -60,27 +75,41 @@ export default function RootLayout() {
 }
 
 function Navigator() {
-  const { ready } = useAppStore();
+  const { ready, startFailed, retryStart, signedIn } = useAppStore();
   const [fontsLoaded, fontError] = useFonts({
     FamiljenGrotesk_400Regular,
     FamiljenGrotesk_500Medium,
     FamiljenGrotesk_600SemiBold,
     FamiljenGrotesk_700Bold,
   });
-  const canRender = ready && (fontsLoaded || fontError != null);
+  const canRender = (ready || startFailed) && (fontsLoaded || fontError != null);
 
   useEffect(() => {
     if (canRender) SplashScreen.hideAsync().catch(() => {});
   }, [canRender]);
 
   if (!canRender) return null;
+  if (!ready) {
+    return (
+      <Screen>
+        <EmptyState
+          title="Can't reach The Loo"
+          body="Check your connection and try again."
+          action={{ label: 'Try again', onPress: retryStart }}
+        />
+      </Screen>
+    );
+  }
 
   return (
     <Stack
+      screenLayout={({ route, children }) =>
+        signedIn || OPEN_TO_GUESTS.has(route.name) ? <>{children}</> : <SignInPrompt />
+      }
       screenOptions={{
         headerShadowVisible: false,
-        headerStyle: { backgroundColor: Colors.porcelain },
-        headerTintColor: Colors.aubergine,
+        headerStyle: { backgroundColor: Colors.background },
+        headerTintColor: Colors.primaryText,
         headerTitleStyle: { fontFamily: Font.bold, fontSize: 17, color: Colors.ink },
         headerBackButtonDisplayMode: 'minimal',
         title: '',
@@ -88,6 +117,8 @@ function Navigator() {
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'The Loo' }} />
       <Stack.Screen name="welcome" options={{ headerShown: false, animation: 'fade' }} />
+      <Stack.Screen name="sign-in" options={{ title: '' }} />
+      <Stack.Screen name="finish-profile" options={{ headerShown: false }} />
       <Stack.Screen name="rank" options={sheet('Rank a bathroom')} />
       <Stack.Screen name="plus" options={{ presentation: 'modal', headerShown: false }} />
       <Stack.Screen name="guide/edit" options={sheet('New guide')} />

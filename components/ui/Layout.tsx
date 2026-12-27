@@ -64,7 +64,7 @@ export function Section({ title, hint, action, children }: {
         </Txt>
         {action ? (
           <Pressable accessibilityRole="button" hitSlop={12} onPress={action.onPress}>
-            <Txt variant="metaStrong" tone="aubergine">
+            <Txt variant="metaStrong" tone="primary">
               {action.label}
             </Txt>
           </Pressable>
@@ -87,7 +87,7 @@ export function EmptyState({ title, body, action }: {
 }) {
   return (
     <View style={styles.empty}>
-      <Eyes size={34} color={Colors.tile} />
+      <Eyes size={34} color={Colors.tint} />
       <Txt variant="heading" style={styles.centered}>
         {title}
       </Txt>
@@ -113,7 +113,7 @@ export function LinkRow({ icon, title, detail, onPress, danger }: {
       onPress={onPress}
       style={({ pressed }) => [styles.link, pressed && { backgroundColor: Colors.sunken }]}
     >
-      <Ionicons name={icon} size={22} color={danger ? Colors.danger : Colors.aubergine} />
+      <Ionicons name={icon} size={22} color={danger ? Colors.danger : Colors.primaryText} />
       <View style={styles.flex}>
         <Txt variant="strong" tone={danger ? 'danger' : 'ink'}>
           {title}
@@ -133,7 +133,7 @@ export const Divider = () => <View style={styles.divider} />;
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  screen: { flex: 1, backgroundColor: Colors.porcelain },
+  screen: { flex: 1, backgroundColor: Colors.background },
   content: { padding: Space.lg, gap: Space.xl },
   footer: {
     paddingHorizontal: Space.lg,
@@ -141,7 +141,7 @@ const styles = StyleSheet.create({
     gap: Space.sm,
     borderTopWidth: 1,
     borderTopColor: Colors.line,
-    backgroundColor: Colors.porcelain,
+    backgroundColor: Colors.background,
   },
   header: {
     flexDirection: 'row',
@@ -149,7 +149,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: Space.lg,
     paddingBottom: Space.sm,
-    backgroundColor: Colors.porcelain,
+    backgroundColor: Colors.background,
   },
   headerActions: { flexDirection: 'row', alignItems: 'center', minHeight: 44, marginRight: -Space.sm },
   section: { gap: Space.md },

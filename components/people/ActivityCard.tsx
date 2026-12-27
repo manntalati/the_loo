@@ -7,7 +7,6 @@ import { IconButton } from '@/components/ui/Button';
 import { ScoreTile } from '@/components/ui/ScoreTile';
 import { Txt } from '@/components/ui/Txt';
 import { conditionById } from '@/constants/tags';
-import { ME } from '@/data/mock';
 import { joinNames, timeAgo } from '@/lib/format';
 import type { Rating } from '@/lib/types';
 import { useAppStore } from '@/store/AppStore';
@@ -16,14 +15,14 @@ import { Colors, Radius, Space } from '@/theme';
 /** One person's visit: who, where, the score it earned, and what they said. */
 export function ActivityCard({ rating, onBathroomPage }: { rating: Rating; onBathroomPage?: boolean }) {
   const router = useRouter();
-  const { user, bathroom, scoreOf, likes, comments, wantToGo, toggleLike, toggleWantToGo } = useAppStore();
+  const { meId, user, bathroom, scoreOf, likes, comments, wantToGo, toggleLike, toggleWantToGo } = useAppStore();
   const person = user(rating.userId);
   const place = bathroom(rating.bathroomId);
   if (!person || !place) return null;
 
-  const mine = person.id === ME;
+  const mine = person.id === meId;
   const likedBy = likes[rating.id] ?? [];
-  const liked = likedBy.includes(ME);
+  const liked = likedBy.includes(meId);
   const saved = wantToGo.includes(place.id);
   const commentCount = comments.filter((c) => c.ratingId === rating.id).length;
   const companions = (rating.withUserIds ?? []).flatMap((id) => user(id)?.name.split(' ')[0] ?? []);
@@ -72,7 +71,7 @@ export function ActivityCard({ rating, onBathroomPage }: { rating: Rating; onBat
           <View style={styles.conditions}>
             {conditions.map((c) => (
               <View key={c.id} style={styles.condition}>
-                <Ionicons name={c.icon} size={14} color={c.polarity === 'bad' ? Colors.danger : Colors.aubergine} />
+                <Ionicons name={c.icon} size={14} color={c.polarity === 'bad' ? Colors.danger : Colors.primaryText} />
                 <Txt variant="meta" tone="soft">
                   {c.label}
                 </Txt>
@@ -86,7 +85,7 @@ export function ActivityCard({ rating, onBathroomPage }: { rating: Rating; onBat
             label={liked ? 'Unlike' : 'Like'}
             count={likedBy.length}
             selected={liked}
-            color={liked ? Colors.aubergine : Colors.inkSoft}
+            color={liked ? Colors.primaryText : Colors.inkSoft}
             onPress={() => toggleLike(rating.id)}
           />
           <IconButton
@@ -101,7 +100,7 @@ export function ActivityCard({ rating, onBathroomPage }: { rating: Rating; onBat
               icon={saved ? 'bookmark' : 'bookmark-outline'}
               label={saved ? 'Remove from want to go' : 'Save to want to go'}
               selected={saved}
-              color={saved ? Colors.aubergine : Colors.inkSoft}
+              color={saved ? Colors.primaryText : Colors.inkSoft}
               onPress={() => toggleWantToGo(place.id)}
             />
           )}

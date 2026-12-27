@@ -10,7 +10,6 @@ import { Chip } from '@/components/ui/Chip';
 import { Divider, EmptyState } from '@/components/ui/Layout';
 import { Tabs } from '@/components/ui/Tabs';
 import { Txt } from '@/components/ui/Txt';
-import { ME } from '@/data/mock';
 import { flatten } from '@/lib/ranking';
 import type { User } from '@/lib/types';
 import { useAppStore } from '@/store/AppStore';
@@ -22,7 +21,7 @@ type TabId = 'been' | 'want' | 'guides';
 export function ProfileView({ user }: { user: User }) {
   const router = useRouter();
   const store = useAppStore();
-  const mine = user.id === ME;
+  const mine = user.id === store.meId;
   const [tab, setTab] = useState<TabId>('been');
   const [city, setCity] = useState<string | null>(null);
 
@@ -75,7 +74,7 @@ export function ProfileView({ user }: { user: User }) {
                 </Txt>
               ) : (
                 <>
-                  <Txt variant="title" tone="aubergine">
+                  <Txt variant="title" tone="primary">
                     {match}%
                   </Txt>
                   <Txt variant="meta" tone="soft" style={styles.flex}>
@@ -170,7 +169,7 @@ function Stat({ value, label, onPress }: { value: number; label: string; onPress
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  screen: { flex: 1, backgroundColor: Colors.porcelain },
+  screen: { flex: 1, backgroundColor: Colors.background },
   content: { paddingBottom: Space.xxl },
   head: { padding: Space.lg, paddingTop: Space.sm, gap: Space.md },
   identity: { flexDirection: 'row', alignItems: 'center', gap: Space.lg },
@@ -182,7 +181,7 @@ const styles = StyleSheet.create({
     gap: Space.md,
     padding: Space.md,
     borderRadius: Radius.md,
-    backgroundColor: Colors.tileWash,
+    backgroundColor: Colors.tintWash,
   },
   cities: { gap: Space.sm, paddingHorizontal: Space.lg, paddingTop: Space.md, paddingBottom: Space.xs },
 });

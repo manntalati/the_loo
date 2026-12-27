@@ -87,7 +87,7 @@ export interface Guide {
 }
 
 export interface CodeVote {
-  userId: string;
+  mine: boolean;
   worked: boolean;
   at: string;
 }
@@ -95,8 +95,10 @@ export interface CodeVote {
 export interface DoorCode {
   id: string;
   bathroomId: string;
-  code: string;
-  submittedBy: string;
+  /** null when the server is holding it back because I don't have Plus. */
+  code: string | null;
+  /** I added it. Who added the others is never shown. */
+  mine: boolean;
   createdAt: string;
   votes: CodeVote[];
 }

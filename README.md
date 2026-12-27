@@ -18,11 +18,58 @@ the same Wi-Fi.
 
 `npm run web` opens a quick preview in a browser. The map is a stand-in there.
 
+Until you add a server (next section), the app runs as a demo: invented people and
+places, saved only on that phone.
+
+## Turn on accounts
+
+Accounts, friends and rankings live in [Supabase](https://supabase.com), which has a
+free plan.
+
+1. Create a project at supabase.com. Save the database password it gives you.
+2. Set up the database. The project ref is the part before `.supabase.co` in its URL.
+
+   ```sh
+   npx supabase login
+   npx supabase link --project-ref YOUR_PROJECT_REF
+   npx supabase db push --remote --include-seed
+   npx supabase config push
+   ```
+
+   The last command turns off email confirmation and sets the email text. It shows
+   you each change first.
+3. Copy `.env.example` to `.env.local` and fill in the URL and publishable key.
+4. Restart with `npx expo start --clear`.
+
+**Email.** Supabase's built-in email only reaches people on your Supabase team, so
+"Forgot password" won't work for anyone else until you add an email provider
+(Authentication, Emails, SMTP). Once you have, turn on "Confirm email" too. The app
+already handles it.
+
+**Running it day to day**, in the Supabase table editor:
+
+- Approve a business: change `status` to `approved` in `business_claims`.
+- Stop giving Plus away: turn off `free_plus_preview` in `app_settings`.
+
+## Colors
+
+Four schemes are in `theme/palettes.ts`. Try one with
+`EXPO_PUBLIC_PALETTE=wayfinder npx expo start --clear`, and change `DEFAULT_PALETTE`
+in `theme/index.ts` to keep it. The app icon and splash color (`assets`, `app.json`)
+are separate and match Cobalt.
+
 ## Checks
 
 ```sh
 npm run typecheck
 npm test
+```
+
+The database rules have their own tests. They need Docker:
+
+```sh
+npx supabase start
+npm run test:server
 ```
 
 ## What's in it
@@ -35,15 +82,16 @@ npm test
 | Guides | `app/(tabs)/guides.tsx`, `app/guide` |
 | The Loo Plus and door codes | `app/plus.tsx`, `app/codes.tsx`, `lib/codes.ts`, `lib/billing.ts` |
 | Business promotions | `app/business` |
-| Colors and type | `theme/index.ts` |
+| Sign in, sign up, profile | `app/welcome.tsx`, `app/sign-in.tsx`, `app/finish-profile.tsx`, `lib/auth.ts` |
+| App state, and saving it | `store/AppStore.tsx`, `lib/server.ts` |
+| Database, and who can do what | `supabase/migrations` |
+| Colors and type | `theme` |
 
 ## What's still a stand-in
 
-- **No server.** Everything is saved on the phone by `store/AppStore.tsx`. The
-  other people, their rankings, the door codes and the promotions are invented
-  demo data from `data/mock.ts`.
 - **No payments.** `lib/billing.ts` unlocks Plus for free.
-- **Business claims** are approved instantly.
+- **Few places.** A new database starts with 14 well-known public ones, at approximate
+  locations. People add the rest.
 
 ## Notes
 

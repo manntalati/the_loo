@@ -4,7 +4,7 @@ import { Txt } from '@/components/ui/Txt';
 import { Colors, Font } from '@/theme';
 
 /** The two o's in "loo", having a look around. Our logo and our empty state. */
-export function Eyes({ size = 40, color = Colors.aubergine }: { size?: number; color?: string }) {
+export function Eyes({ size = 40, color = Colors.primaryText }: { size?: number; color?: string }) {
   const eye = {
     width: size,
     height: size,
@@ -32,7 +32,7 @@ export function Eyes({ size = 40, color = Colors.aubergine }: { size?: number; c
   );
 }
 
-export function Wordmark({ size = 30, color = Colors.aubergine }: { size?: number; color?: string }) {
+export function Wordmark({ size = 30, color = Colors.primaryText }: { size?: number; color?: string }) {
   return (
     <View accessible accessibilityRole="header" accessibilityLabel="The Loo" style={styles.word}>
       <Txt allowFontScaling={false} style={{ fontFamily: Font.bold, fontSize: size, lineHeight: size * 1.2, letterSpacing: -size * 0.03, color }}>

@@ -195,16 +195,16 @@ export const seedGuides = (): Guide[] => [
 ];
 
 export const seedCodes = (): DoorCode[] => [
-  { id: 'k-secondcup', bathroomId: 'b-secondcup', code: '2413', submittedBy: 'u-alex', createdAt: daysAgo(20), votes: [
-    { userId: 'u-priya', worked: true, at: daysAgo(6) }, { userId: 'u-alex', worked: true, at: daysAgo(2) } ] },
-  { id: 'k-kernel', bathroomId: 'b-kernel', code: '7070#', submittedBy: 'u-priya', createdAt: daysAgo(9), votes: [
-    { userId: 'u-priya', worked: true, at: daysAgo(0.6) } ] },
-  { id: 'k-lakeline', bathroomId: 'b-lakeline', code: '1899', submittedBy: 'u-theo', createdAt: daysAgo(60), votes: [
-    { userId: 'u-theo', worked: true, at: daysAgo(34) }, { userId: 'u-jordan', worked: false, at: daysAgo(13) }, { userId: 'u-mei', worked: false, at: daysAgo(10) } ] },
-  { id: 'k-corner', bathroomId: 'b-corner', code: '5512', submittedBy: 'u-sam', createdAt: daysAgo(24), votes: [
-    { userId: 'u-sam', worked: true, at: daysAgo(4) } ] },
-  { id: 'k-fogline', bathroomId: 'b-fogline', code: '0415', submittedBy: 'u-mei', createdAt: daysAgo(12), votes: [
-    { userId: 'u-mei', worked: true, at: daysAgo(3) } ] },
+  { id: 'k-secondcup', bathroomId: 'b-secondcup', code: '2413', mine: false, createdAt: daysAgo(20), votes: [
+    { mine: false, worked: true, at: daysAgo(6) }, { mine: false, worked: true, at: daysAgo(2) } ] },
+  { id: 'k-kernel', bathroomId: 'b-kernel', code: '7070#', mine: false, createdAt: daysAgo(9), votes: [
+    { mine: false, worked: true, at: daysAgo(0.6) } ] },
+  { id: 'k-lakeline', bathroomId: 'b-lakeline', code: '1899', mine: false, createdAt: daysAgo(60), votes: [
+    { mine: false, worked: true, at: daysAgo(34) }, { mine: false, worked: false, at: daysAgo(13) }, { mine: false, worked: false, at: daysAgo(10) } ] },
+  { id: 'k-corner', bathroomId: 'b-corner', code: '5512', mine: false, createdAt: daysAgo(24), votes: [
+    { mine: false, worked: true, at: daysAgo(4) } ] },
+  { id: 'k-fogline', bathroomId: 'b-fogline', code: '0415', mine: false, createdAt: daysAgo(12), votes: [
+    { mine: false, worked: true, at: daysAgo(3) } ] },
 ];
 
 export const seedPromotions = (): Promotion[] => [

@@ -5,7 +5,6 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Txt } from '@/components/ui/Txt';
-import { ME } from '@/data/mock';
 import { codeStatus } from '@/lib/codes';
 import { timeAgo } from '@/lib/format';
 import type { Bathroom } from '@/lib/types';
@@ -46,17 +45,18 @@ export function CodeCard({ bathroom }: { bathroom: Bathroom }) {
     ? `Worked ${timeAgo(status.confirmedAt)}`
     : 'Recent visitors say this stopped working';
 
-  if (!canSeeCode(code)) {
+  const digits = canSeeCode(code) ? code.code : null;
+  if (!digits) {
     return (
       <View style={styles.dark}>
         <View accessible accessibilityLabel="Door code hidden" style={styles.digits}>
           {Array.from({ length: 4 }, (_, i) => (
             <View key={i} style={[styles.digit, styles.covered]}>
-              <Ionicons name="lock-closed" size={16} color={Colors.onAubergineSoft} />
+              <Ionicons name="lock-closed" size={16} color={Colors.onPrimarySoft} />
             </View>
           ))}
         </View>
-        <Txt variant="meta" tone="onAubergineSoft">
+        <Txt variant="meta" tone="onPrimarySoft">
           {freshness}
         </Txt>
         <Button kind="light" label="See the code with Plus" onPress={() => router.push('/plus')} />
@@ -64,7 +64,7 @@ export function CodeCard({ bathroom }: { bathroom: Bathroom }) {
     );
   }
 
-  const myVote = code.votes.find((v) => v.userId === ME);
+  const myVote = code.votes.find((v) => v.mine);
   const vote = (worked: boolean) => {
     voteCode(code.id, worked);
     Haptics.selectionAsync().catch(() => {});
@@ -72,8 +72,8 @@ export function CodeCard({ bathroom }: { bathroom: Bathroom }) {
 
   return (
     <View style={styles.dark}>
-      <View accessible accessibilityLabel={`Door code ${[...code.code].join(' ')}`} style={styles.digits}>
-        {[...code.code].map((digit, i) => (
+      <View accessible accessibilityLabel={`Door code ${[...digits].join(' ')}`} style={styles.digits}>
+        {[...digits].map((digit, i) => (
           <View key={i} style={styles.digit}>
             <Txt allowFontScaling={false} style={styles.digitText}>
               {digit}
@@ -81,7 +81,7 @@ export function CodeCard({ bathroom }: { bathroom: Bathroom }) {
           </View>
         ))}
       </View>
-      <Txt variant="meta" tone="onAubergineSoft">
+      <Txt variant="meta" tone="onPrimarySoft">
         {freshness}
       </Txt>
       <View style={styles.votes}>
@@ -101,7 +101,7 @@ function VoteButton({ label, selected, onPress }: { label: string; selected?: bo
       onPress={onPress}
       style={({ pressed }) => [styles.vote, selected && styles.voteSelected, pressed && { opacity: 0.65 }]}
     >
-      <Txt variant="metaStrong" tone={selected ? 'ink' : 'onAubergine'}>
+      <Txt variant="metaStrong" tone={selected ? 'ink' : 'onPrimary'}>
         {label}
       </Txt>
     </Pressable>
@@ -109,9 +109,9 @@ function VoteButton({ label, selected, onPress }: { label: string; selected?: bo
 }
 
 const styles = StyleSheet.create({
-  plain: { padding: Space.lg, gap: Space.xs, borderRadius: Radius.lg, backgroundColor: Colors.tileWash },
-  start: { alignSelf: 'flex-start', marginTop: Space.sm, backgroundColor: Colors.surface, borderColor: Colors.tile },
-  dark: { padding: Space.lg, gap: Space.md, borderRadius: Radius.lg, backgroundColor: Colors.aubergine },
+  plain: { padding: Space.lg, gap: Space.xs, borderRadius: Radius.lg, backgroundColor: Colors.tintWash },
+  start: { alignSelf: 'flex-start', marginTop: Space.sm, backgroundColor: Colors.surface, borderColor: Colors.tint },
+  dark: { padding: Space.lg, gap: Space.md, borderRadius: Radius.lg, backgroundColor: Colors.primary },
   digits: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   digit: {
     width: 46,
@@ -119,9 +119,9 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.tile,
+    backgroundColor: Colors.tint,
   },
-  covered: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: Colors.aubergineLine },
+  covered: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: Colors.primaryLine },
   digitText: { fontFamily: Font.bold, fontSize: 28, lineHeight: 34, fontVariant: ['tabular-nums'] },
   votes: { flexDirection: 'row', gap: Space.sm },
   vote: {
@@ -131,7 +131,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: Radius.sm,
     borderWidth: 1,
-    borderColor: Colors.aubergineLine,
+    borderColor: Colors.primaryLine,
   },
-  voteSelected: { backgroundColor: Colors.tile, borderColor: Colors.tile },
+  voteSelected: { backgroundColor: Colors.tint, borderColor: Colors.tint },
 });

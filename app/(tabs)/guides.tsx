@@ -6,8 +6,8 @@ import { GuideCard } from '@/components/guide/GuideCard';
 import { IconButton } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Divider, EmptyState, TabHeader } from '@/components/ui/Layout';
+import { usePullToRefresh } from '@/components/ui/refresh';
 import { Tabs } from '@/components/ui/Tabs';
-import { ME } from '@/data/mock';
 import { useAppStore } from '@/store/AppStore';
 import { Colors, Space } from '@/theme';
 
@@ -25,14 +25,16 @@ const EMPTY = {
 
 export default function GuidesScreen() {
   const router = useRouter();
-  const { guides, savedGuideIds } = useAppStore();
+  const { meId, guides, savedGuideIds } = useAppStore();
   const [tab, setTab] = useState<(typeof TABS)[number]['id']>('browse');
   const [area, setArea] = useState<string | null>(null);
+
+  const refreshControl = usePullToRefresh();
 
   const inTab = useMemo(
     () =>
       guides.filter((g) =>
-        tab === 'mine' ? g.ownerId === ME : tab === 'saved' ? savedGuideIds.includes(g.id) : true,
+        tab === 'mine' ? g.ownerId === meId : tab === 'saved' ? savedGuideIds.includes(g.id) : true,
       ),
     [guides, savedGuideIds, tab],
   );
@@ -43,11 +45,12 @@ export default function GuidesScreen() {
   return (
     <View style={styles.screen}>
       <TabHeader title="Guides">
-        <IconButton icon="add" label="New guide" color={Colors.aubergine} onPress={() => router.push('/guide/edit')} />
+        <IconButton icon="add" label="New guide" color={Colors.primaryText} onPress={() => router.push('/guide/edit')} />
       </TabHeader>
       <Tabs tabs={TABS} value={tab} onChange={setTab} />
       <FlatList
         data={shown}
+        refreshControl={refreshControl}
         keyExtractor={(g) => g.id}
         ListHeaderComponent={
           areas.length > 1 ? (
@@ -73,6 +76,6 @@ export default function GuidesScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: Colors.porcelain },
+  screen: { flex: 1, backgroundColor: Colors.background },
   areas: { gap: Space.sm, paddingHorizontal: Space.lg, paddingVertical: Space.md },
 });

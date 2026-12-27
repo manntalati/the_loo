@@ -3,10 +3,10 @@ import { StyleSheet, View } from 'react-native';
 import { Colors } from '@/theme';
 
 const PALETTES = [
-  [Colors.tile, Colors.tileWash, Colors.aubergine],
-  [Colors.aubergine, '#93406F', Colors.tile],
-  [Colors.tileWash, Colors.tile, '#93406F'],
-  ['#E6DCE3', Colors.surface, Colors.aubergine],
+  [Colors.tint, Colors.tintWash, Colors.primary],
+  [Colors.primary, Colors.mid, Colors.tint],
+  [Colors.tintWash, Colors.tint, Colors.mid],
+  [Colors.low, Colors.surface, Colors.primary],
 ] as const;
 
 // Repeating units, drawn like real bathroom floors. Digits index the palette.

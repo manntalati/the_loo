@@ -13,11 +13,11 @@ export default function YouScreen() {
   return (
     <View style={styles.screen}>
       <TabHeader title="You">
-        <IconButton icon="settings-outline" label="Settings" color={Colors.aubergine} onPress={() => router.push('/settings')} />
+        <IconButton icon="settings-outline" label="Settings" color={Colors.primaryText} onPress={() => router.push('/settings')} />
       </TabHeader>
       <ProfileView user={me} />
     </View>
   );
 }
 
-const styles = StyleSheet.create({ screen: { flex: 1, backgroundColor: Colors.porcelain } });
+const styles = StyleSheet.create({ screen: { flex: 1, backgroundColor: Colors.background } });

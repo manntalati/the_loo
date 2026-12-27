@@ -8,10 +8,10 @@ const code = (id: string, votes: [worked: boolean, day: number][]): DoorCode => 
   id,
   bathroomId: 'b',
   code: id,
-  submittedBy: 'u',
+  mine: false,
   createdAt: '2026-01-01T00:00:00Z',
-  votes: votes.map(([worked, day], i) => ({
-    userId: `v${i}`,
+  votes: votes.map(([worked, day]) => ({
+    mine: false,
     worked,
     at: `2026-01-${String(day).padStart(2, '0')}T00:00:00Z`,
   })),

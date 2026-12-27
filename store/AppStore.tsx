@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Crypto from 'expo-crypto';
 import {
   createContext,
   useCallback,
@@ -9,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { AppState as RNAppState } from 'react-native';
 
 import {
   ME,
@@ -25,46 +27,35 @@ import {
 } from '@/data/mock';
 import { bestCode } from '@/lib/codes';
 import { emptyRanking, insertAt, removeFrom, scoresOf, tasteMatch } from '@/lib/ranking';
+import * as server from '@/lib/server';
+import type { ServerState } from '@/lib/server';
+import { supabase } from '@/lib/supabase';
 import type {
   Bathroom,
   Bucket,
-  Comment,
   DoorCode,
   Guide,
   GuideStop,
   Promotion,
-  Ranking,
   Rating,
   User,
 } from '@/lib/types';
 
-// Everything lives on the phone for now: one state object, saved to AsyncStorage
-// on every change. The actions below are the seam where a backend goes.
+// The app's one source of truth. With a server configured (lib/supabase.ts), it
+// loads from there and every action shows its result at once, then saves it.
+// Without one, the app runs on demo data kept on the phone.
 
-const STORAGE_KEY = 'the-loo/v1';
+const STORAGE_KEY = supabase ? 'the-loo/server/v1' : 'the-loo/demo/v2';
 
-interface AppState {
+interface AppState extends ServerState {
+  /** Whose phone this is, or '' when signed out. */
+  meId: string;
+  /** Got past the welcome screen, by signing in or skipping. */
   onboarded: boolean;
-  users: User[];
-  bathrooms: Bathroom[];
-  ratings: Rating[];
-  rankings: Record<string, Ranking>;
-  follows: Record<string, string[]>;
-  likes: Record<string, string[]>;
-  comments: Comment[];
-  /** Bathrooms I want to go to, newest first. */
-  wantToGo: string[];
-  guides: Guide[];
-  savedGuideIds: string[];
-  codes: DoorCode[];
-  /** ISO date Plus began, or null. */
-  plusSince: string | null;
-  /** Bathrooms I manage as a business. */
-  managedIds: string[];
-  promotions: Promotion[];
 }
 
-const seedState = (): AppState => ({
+const demoState = (): AppState => ({
+  meId: ME,
   onboarded: false,
   users: seedUsers(),
   bathrooms: seedBathrooms(),
@@ -79,8 +70,13 @@ const seedState = (): AppState => ({
   codes: seedCodes(),
   plusSince: null,
   managedIds: [],
+  pendingClaimIds: [],
   promotions: seedPromotions(),
 });
+const guestState = (): AppState => ({ meId: '', onboarded: false, ...server.emptyServerState() });
+const initialState = supabase ? guestState : demoState;
+
+const NOBODY: User = { id: '', name: '', handle: '', city: '' };
 
 export interface BathroomStats {
   /** Average of everyone's scores. null when nobody has ranked it. */
@@ -101,41 +97,228 @@ export type GuideDraft = Pick<Guide, 'title' | 'area' | 'description' | 'stops'>
 export type NewPromotion = Pick<Promotion, 'bathroomId' | 'headline' | 'offer' | 'endsAt'>;
 export type ProfileFields = Pick<User, 'name' | 'handle' | 'city' | 'bio'>;
 
-let counter = 0;
-const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}${(counter++).toString(36)}`;
+const newId = () => Crypto.randomUUID();
 const now = () => new Date().toISOString();
 const toggle = (list: string[], id: string) =>
   list.includes(id) ? list.filter((x) => x !== id) : [id, ...list];
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
-function useStoreValue() {
-  const [state, setState] = useState<AppState>(seedState);
-  const [ready, setReady] = useState(false);
-  const loaded = useRef(false);
+const problemText = (error: unknown) =>
+  (error as { code?: string })?.code === '23505'
+    ? 'That username is taken.'
+    : "That didn't save. Check your connection and try again.";
 
-  useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY)
-      .then((raw) => {
-        if (raw) setState({ ...seedState(), ...(JSON.parse(raw) as Partial<AppState>) });
-      })
-      .catch(() => {
-        // Unreadable save: carry on with the demo data rather than block launch.
-      })
-      .finally(() => {
-        loaded.current = true;
-        setReady(true);
-      });
+/** Holds the state, and keeps it in step with the phone's storage and the server. */
+function useSyncedState() {
+  const [state, setState] = useState<AppState>(initialState);
+  const [ready, setReady] = useState(false);
+  const [startFailed, setStartFailed] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // Always the latest state, so an action can read it without waiting for a render.
+  const latest = useRef(state);
+  // Counts changes, so a slow load never overwrites something newer.
+  const version = useRef(0);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const pending = useRef(0);
+  const outOfDate = useRef(false);
+  /** What was on screen before the changes now being saved. */
+  const lastSaved = useRef(state);
+
+  const replace = useCallback((next: AppState) => {
+    version.current += 1;
+    latest.current = next;
+    setState(next);
   }, []);
 
-  useEffect(() => {
-    if (!loaded.current) return;
-    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state)).catch(() => {});
-  }, [state]);
+  const refresh = useCallback(async (): Promise<boolean> => {
+    if (!supabase) return true;
+    if (pending.current > 0) {
+      outOfDate.current = true;
+      return true;
+    }
+    const { meId } = latest.current;
+    const startedAt = version.current;
+    try {
+      const next = await server.load(meId || null);
+      if (latest.current.meId !== meId) return true;
+      if (version.current !== startedAt) {
+        // Something changed while this loaded. Once that has saved, go again.
+        outOfDate.current = true;
+        return pending.current > 0 ? true : refresh();
+      }
+      outOfDate.current = false;
+      replace({ ...latest.current, ...next });
+      return true;
+    } catch {
+      return false;
+    }
+  }, [replace]);
 
-  const patch = useCallback(
-    (fn: (s: AppState) => Partial<AppState>) => setState((s) => ({ ...s, ...fn(s) })),
-    [],
+  /**
+   * Shows a change now and saves it after any earlier ones. If saving fails, the
+   * change is undone and the person is told. Resolves to whether it saved.
+   */
+  const commit = useCallback(
+    (
+      change: (s: AppState) => Partial<AppState>,
+      save: () => Promise<unknown>,
+      { reload = false }: { reload?: boolean } = {},
+    ): Promise<boolean> => {
+      if (pending.current === 0) lastSaved.current = latest.current;
+      replace({ ...latest.current, ...change(latest.current) });
+      if (!supabase) return Promise.resolve(true);
+
+      pending.current += 1;
+      const task = queue.current.then(save).then(
+        () => {
+          if (reload) outOfDate.current = true;
+          return true;
+        },
+        (error: unknown) => {
+          outOfDate.current = true;
+          if (latest.current.meId === lastSaved.current.meId) replace(lastSaved.current);
+          setNotice(problemText(error));
+          return false;
+        },
+      );
+      const settled = task.then(async (saved) => {
+        pending.current -= 1;
+        if (pending.current === 0 && outOfDate.current) await refresh();
+        return saved;
+      });
+      queue.current = task;
+      return settled;
+    },
+    [refresh, replace],
   );
+
+  /** Clears everything about the last person off this phone. */
+  const leave = useCallback(() => {
+    if (!latest.current.meId) return;
+    const { bathrooms, promotions } = latest.current;
+    replace({ ...guestState(), bathrooms, promotions });
+    void refresh();
+  }, [refresh, replace]);
+
+  /** Loads the account that just signed in. Throws if it can't. */
+  const enter = useCallback(async () => {
+    if (!supabase) return;
+    const { data } = await supabase.auth.getSession();
+    const id = data.session?.user.id;
+    if (!id) throw new Error('Not signed in');
+    replace({ ...(await server.load(id)), meId: id, onboarded: true });
+  }, [replace]);
+
+  const start = useCallback(async () => {
+    setStartFailed(false);
+    let saved: AppState | null = null;
+    try {
+      const raw = await AsyncStorage.getItem(STORAGE_KEY);
+      if (raw) saved = { ...initialState(), ...(JSON.parse(raw) as Partial<AppState>) };
+    } catch {
+      // Unreadable save: start fresh rather than block launch.
+    }
+    if (!supabase) {
+      if (saved) replace(saved);
+      return setReady(true);
+    }
+
+    const { data, error } = await supabase.auth.getSession();
+    // Offline with an old session: we can't check it, so trust what's saved here.
+    const meId = data.session?.user.id ?? (error && saved ? saved.meId : '');
+    if (saved?.meId === meId && saved.bathrooms.length) {
+      replace(saved);
+      setReady(true);
+      void refresh();
+      return;
+    }
+    try {
+      const next = await server.load(meId || null);
+      replace({ ...next, meId, onboarded: meId !== '' || !!saved?.onboarded });
+      setReady(true);
+    } catch {
+      setStartFailed(true);
+    }
+  }, [refresh, replace]);
+
+  useEffect(() => {
+    void start();
+  }, [start]);
+
+  useEffect(() => {
+    if (!supabase) return;
+    // The session can also end without us: a deleted account, or signed out elsewhere.
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') setTimeout(leave, 0);
+    });
+    const app = RNAppState.addEventListener('change', (s) => {
+      if (s === 'active') void refresh();
+    });
+    return () => {
+      data.subscription.unsubscribe();
+      app.remove();
+    };
+  }, [leave, refresh]);
+
+  useEffect(() => {
+    if (!ready) return;
+    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state)).catch(() => {});
+  }, [state, ready]);
+
+  const sync = useMemo(
+    () => ({
+      retryStart: start,
+      dismissNotice: () => setNotice(null),
+      reloadQuietly: () => void refresh(),
+      /** For pull to refresh: says so when it can't. */
+      refresh: async () => {
+        if (!(await refresh())) setNotice("Couldn't reach The Loo. Check your connection.");
+      },
+      enter,
+      signOut: async () => {
+        await queue.current;
+        const { error } = (await supabase?.auth.signOut({ scope: 'local' })) ?? {};
+        if (error) {
+          setNotice("Couldn't sign out. Check your connection.");
+          return false;
+        }
+        leave();
+        return true;
+      },
+      deleteAccount: async () => {
+        await queue.current;
+        try {
+          await server.deleteAccount(latest.current.meId);
+        } catch {
+          setNotice("Your account wasn't deleted. Check your connection and try again.");
+          return false;
+        }
+        await supabase?.auth.signOut({ scope: 'local' });
+        leave();
+        return true;
+      },
+      /** First-time profile. Resolves to what went wrong, or null. */
+      createProfile: async (fields: ProfileFields): Promise<string | null> => {
+        try {
+          await server.createProfile({ id: latest.current.meId, ...fields });
+        } catch (error) {
+          return problemText(error);
+        }
+        const profile = { id: latest.current.meId, ...fields };
+        replace({ ...latest.current, users: [...latest.current.users, profile] });
+        return null;
+      },
+    }),
+    [start, refresh, enter, leave, replace],
+  );
+
+  return { state, latest, commit, replace, sync, ready, startFailed, notice };
+}
+
+function useStoreValue() {
+  const { state, latest, commit, replace, sync, ready, startFailed, notice } = useSyncedState();
+  const { meId } = state;
 
   // --- Derived lookups ---
 
@@ -148,7 +331,7 @@ function useStoreValue() {
     () => new Map(Object.entries(state.rankings).map(([id, r]) => [id, scoresOf(r)])),
     [state.rankings],
   );
-  const following = useMemo(() => new Set(state.follows[ME] ?? []), [state.follows]);
+  const following = useMemo(() => new Set(state.follows[meId] ?? []), [state.follows, meId]);
 
   const statsById = useMemo(() => {
     const byBathroom = new Map<string, Rating[]>();
@@ -161,11 +344,13 @@ function useStoreValue() {
     for (const [bathroomId, ratings] of byBathroom) {
       const scored = ratings.flatMap((r) => {
         const score = scoresByUser.get(r.userId)?.get(bathroomId);
-        const user = usersById.get(r.userId);
-        return score == null || !user ? [] : [{ user, score }];
+        return score == null ? [] : [{ userId: r.userId, score }];
       });
       const friends = scored
-        .filter(({ user }) => following.has(user.id))
+        .flatMap(({ userId, score }) => {
+          const user = following.has(userId) && usersById.get(userId);
+          return user ? [{ user, score }] : [];
+        })
         .sort((a, b) => b.score - a.score);
       const counts = new Map<string, number>();
       for (const r of ratings) for (const a of r.amenities) counts.set(a, (counts.get(a) ?? 0) + 1);
@@ -174,7 +359,7 @@ function useStoreValue() {
         ratingCount: scored.length,
         friendScore: mean(friends.map((s) => s.score)),
         friends,
-        myScore: scoresByUser.get(ME)?.get(bathroomId) ?? null,
+        myScore: scoresByUser.get(meId)?.get(bathroomId) ?? null,
         amenities: [...counts.entries()]
           .filter(([, count]) => count * 2 >= ratings.length)
           .sort((a, b) => b[1] - a[1])
@@ -182,7 +367,7 @@ function useStoreValue() {
       });
     }
     return stats;
-  }, [state.ratings, scoresByUser, usersById, following]);
+  }, [state.ratings, scoresByUser, usersById, following, meId]);
 
   const activePromotions = useMemo(() => {
     const today = now();
@@ -223,179 +408,270 @@ function useStoreValue() {
         Object.keys(state.follows).filter((id) => state.follows[id].includes(userId)),
       followingOf: (userId: string) => state.follows[userId] ?? [],
       tasteMatchWith: (userId: string) =>
-        tasteMatch(scoresByUser.get(ME) ?? new Map(), scoresByUser.get(userId) ?? new Map()),
+        tasteMatch(scoresByUser.get(meId) ?? new Map(), scoresByUser.get(userId) ?? new Map()),
       promotionFor: (bathroomId: string) => activePromotions.get(bathroomId),
       codeFor,
       /** Plus members see every code. So do the person who added it and the venue. */
       canSeeCode: (code: DoorCode) =>
-        state.plusSince != null ||
-        code.submittedBy === ME ||
-        state.managedIds.includes(code.bathroomId),
+        code.code != null &&
+        (state.plusSince != null || code.mine || state.managedIds.includes(code.bathroomId)),
     };
-  }, [state, statsById, usersById, bathroomsById, scoresByUser, following, activePromotions]);
+  }, [state, statsById, usersById, bathroomsById, scoresByUser, following, activePromotions, meId]);
 
   // --- Actions ---
 
-  const actions = useMemo(
-    () => ({
-      saveProfile: (fields: ProfileFields) =>
-        patch((s) => ({
-          onboarded: true,
-          users: s.users.map((u) => (u.id === ME ? { ...u, ...fields } : u)),
-        })),
-      skipOnboarding: () => patch(() => ({ onboarded: true })),
-      resetDemo: () => setState({ ...seedState(), onboarded: true }),
+  const actions = useMemo(() => {
+    const me = () => latest.current.meId;
+    /** Adds or removes an id, and saves which one it was. */
+    const flip = (
+      key: 'wantToGo' | 'savedGuideIds',
+      id: string,
+      save: (me: string, id: string, on: boolean) => Promise<unknown>,
+    ) => {
+      const on = !latest.current[key].includes(id);
+      return commit((s) => ({ [key]: toggle(s[key], id) }), () => save(me(), id, on));
+    };
+
+    return {
+      saveProfile: (fields: ProfileFields) => {
+        const id = me();
+        return commit(
+          (s) => ({ onboarded: true, users: s.users.map((u) => (u.id === id ? { ...u, ...fields } : u)) }),
+          () => server.updateProfile({ id, ...fields }),
+        );
+      },
+      skipOnboarding: () => replace({ ...latest.current, onboarded: true }),
+      resetDemo: () => replace({ ...demoState(), onboarded: true }),
 
       /** Returns the new bathroom so it can be ranked straight away. */
       addBathroom: (input: NewBathroom): Bathroom => {
-        const bathroom = { ...input, id: newId('b'), createdBy: ME, createdAt: now() };
-        patch((s) => ({ bathrooms: [...s.bathrooms, bathroom] }));
+        const bathroom = { ...input, id: newId(), createdBy: me(), createdAt: now() };
+        void commit(
+          (s) => ({ bathrooms: [...s.bathrooms, bathroom] }),
+          () => server.addBathroom(bathroom),
+        );
         return bathroom;
       },
 
       /** Files a rating and its place in my ranking. Ranking somewhere twice replaces the first. */
-      rank: (input: NewRating, bucket: Bucket, index: number) =>
-        patch((s) => {
-          const previous = s.ratings.find(
-            (r) => r.userId === ME && r.bathroomId === input.bathroomId,
-          );
-          const rating: Rating = {
-            ...input,
-            id: previous?.id ?? newId('r'),
-            userId: ME,
-            createdAt: now(),
-          };
-          return {
+      rank: (input: NewRating, bucket: Bucket, index: number) => {
+        const userId = me();
+        const previous = latest.current.ratings.find(
+          (r) => r.userId === userId && r.bathroomId === input.bathroomId,
+        );
+        const rating: Rating = { ...input, id: previous?.id ?? newId(), userId, createdAt: now() };
+        return commit(
+          (s) => ({
             ratings: [rating, ...s.ratings.filter((r) => r.id !== rating.id)],
             rankings: {
               ...s.rankings,
-              [ME]: insertAt(s.rankings[ME] ?? emptyRanking(), input.bathroomId, bucket, index),
+              [userId]: insertAt(s.rankings[userId] ?? emptyRanking(), input.bathroomId, bucket, index),
             },
             wantToGo: s.wantToGo.filter((id) => id !== input.bathroomId),
-          };
-        }),
-      removeRating: (rating: Rating) =>
-        patch((s) => ({
-          ratings: s.ratings.filter((r) => r.id !== rating.id),
-          comments: s.comments.filter((c) => c.ratingId !== rating.id),
-          rankings: {
-            ...s.rankings,
-            [ME]: removeFrom(s.rankings[ME] ?? emptyRanking(), rating.bathroomId),
-          },
-        })),
+          }),
+          () => server.rank(rating, bucket, index, previous?.photoUri),
+          // Swaps the photo on this phone for the uploaded one.
+          { reload: rating.photoUri != null },
+        );
+      },
+      removeRating: (rating: Rating) => {
+        const userId = me();
+        return commit(
+          (s) => ({
+            ratings: s.ratings.filter((r) => r.id !== rating.id),
+            comments: s.comments.filter((c) => c.ratingId !== rating.id),
+            rankings: {
+              ...s.rankings,
+              [userId]: removeFrom(s.rankings[userId] ?? emptyRanking(), rating.bathroomId),
+            },
+          }),
+          () => server.unrank(rating),
+        );
+      },
 
-      toggleFollow: (userId: string) =>
-        patch((s) => ({ follows: { ...s.follows, [ME]: toggle(s.follows[ME] ?? [], userId) } })),
-      toggleLike: (ratingId: string) =>
-        patch((s) => ({ likes: { ...s.likes, [ratingId]: toggle(s.likes[ratingId] ?? [], ME) } })),
-      addComment: (ratingId: string, text: string) =>
-        patch((s) => ({
-          comments: [...s.comments, { id: newId('c'), ratingId, userId: ME, text, createdAt: now() }],
-        })),
-      toggleWantToGo: (bathroomId: string) =>
-        patch((s) => ({ wantToGo: toggle(s.wantToGo, bathroomId) })),
+      toggleFollow: (them: string) => {
+        const userId = me();
+        const on = !latest.current.follows[userId]?.includes(them);
+        return commit(
+          (s) => ({ follows: { ...s.follows, [userId]: toggle(s.follows[userId] ?? [], them) } }),
+          () => server.setFollow(userId, them, on),
+        );
+      },
+      toggleLike: (ratingId: string) => {
+        const userId = me();
+        const on = !latest.current.likes[ratingId]?.includes(userId);
+        return commit(
+          (s) => ({ likes: { ...s.likes, [ratingId]: toggle(s.likes[ratingId] ?? [], userId) } }),
+          () => server.setLike(userId, ratingId, on),
+        );
+      },
+      addComment: (ratingId: string, text: string) => {
+        const comment = { id: newId(), ratingId, userId: me(), text, createdAt: now() };
+        return commit(
+          (s) => ({ comments: [...s.comments, comment] }),
+          () => server.addComment(comment),
+        );
+      },
+      toggleWantToGo: (bathroomId: string) => flip('wantToGo', bathroomId, server.setWantToGo),
 
       saveGuide: (draft: GuideDraft, id?: string): string => {
-        const guideId = id ?? newId('g');
-        patch((s) => ({
-          guides: id
-            ? s.guides.map((g) => (g.id === id ? { ...g, ...draft } : g))
-            : [{ ...draft, id: guideId, ownerId: ME, createdAt: now() }, ...s.guides],
-        }));
-        return guideId;
+        const existing = latest.current.guides.find((g) => g.id === id);
+        const guide: Guide = existing
+          ? { ...existing, ...draft }
+          : { ...draft, id: newId(), ownerId: me(), createdAt: now() };
+        void commit(
+          (s) => ({
+            guides: existing ? s.guides.map((g) => (g.id === guide.id ? guide : g)) : [guide, ...s.guides],
+          }),
+          () => server.saveGuide(guide, !existing),
+        );
+        return guide.id;
       },
       deleteGuide: (id: string) =>
-        patch((s) => ({
-          guides: s.guides.filter((g) => g.id !== id),
-          savedGuideIds: s.savedGuideIds.filter((x) => x !== id),
-        })),
-      toggleGuideStop: (guideId: string, bathroomId: string) =>
-        patch((s) => ({
-          guides: s.guides.map((g) => {
-            if (g.id !== guideId) return g;
-            const has = g.stops.some((stop) => stop.bathroomId === bathroomId);
-            const stops: GuideStop[] = has
-              ? g.stops.filter((stop) => stop.bathroomId !== bathroomId)
-              : [...g.stops, { bathroomId }];
-            return { ...g, stops };
+        commit(
+          (s) => ({
+            guides: s.guides.filter((g) => g.id !== id),
+            savedGuideIds: s.savedGuideIds.filter((x) => x !== id),
           }),
-        })),
-      toggleSavedGuide: (id: string) =>
-        patch((s) => ({ savedGuideIds: toggle(s.savedGuideIds, id) })),
+          () => server.deleteGuide(id),
+        ),
+      toggleGuideStop: (guideId: string, bathroomId: string) => {
+        const guide = latest.current.guides.find((g) => g.id === guideId);
+        if (!guide) return;
+        const has = guide.stops.some((stop) => stop.bathroomId === bathroomId);
+        const stops: GuideStop[] = has
+          ? guide.stops.filter((stop) => stop.bathroomId !== bathroomId)
+          : [...guide.stops, { bathroomId }];
+        const next = { ...guide, stops };
+        void commit(
+          (s) => ({ guides: s.guides.map((g) => (g.id === guideId ? next : g)) }),
+          () => server.saveGuide(next, false),
+        );
+      },
+      toggleSavedGuide: (id: string) => flip('savedGuideIds', id, server.setSavedGuide),
 
       /** Entitlement only. Billing itself lives in lib/billing.ts. */
-      setPlus: (active: boolean) => patch(() => ({ plusSince: active ? now() : null })),
+      setPlus: (active: boolean) =>
+        commit(
+          () => ({ plusSince: active ? now() : null }),
+          () => server.setPlus(active),
+          // The server only sends the codes themselves to members.
+          { reload: true },
+        ),
       addCode: (bathroomId: string, code: string) =>
-        patch((s) => ({
-          codes: [
-            ...s.codes.filter((c) => !(c.bathroomId === bathroomId && c.submittedBy === ME)),
-            {
-              id: newId('k'),
-              bathroomId,
-              code,
-              submittedBy: ME,
-              createdAt: now(),
-              votes: [{ userId: ME, worked: true, at: now() }],
-            },
-          ],
-          bathrooms: s.bathrooms.map((b) =>
-            b.id === bathroomId ? { ...b, access: 'code' as const } : b,
-          ),
-        })),
+        commit(
+          (s) => ({
+            codes: [
+              ...s.codes.filter((c) => !(c.bathroomId === bathroomId && c.mine)),
+              {
+                id: newId(),
+                bathroomId,
+                code,
+                mine: true,
+                createdAt: now(),
+                votes: [{ mine: true, worked: true, at: now() }],
+              },
+            ],
+            bathrooms: s.bathrooms.map((b) => (b.id === bathroomId ? { ...b, access: 'code' as const } : b)),
+          }),
+          () => server.addCode(bathroomId, code),
+          { reload: true },
+        ),
       voteCode: (codeId: string, worked: boolean) =>
-        patch((s) => ({
-          codes: s.codes.map((c) =>
-            c.id === codeId
-              ? {
-                  ...c,
-                  votes: [
-                    ...c.votes.filter((v) => v.userId !== ME),
-                    { userId: ME, worked, at: now() },
-                  ],
-                }
-              : c,
-          ),
-        })),
+        commit(
+          (s) => ({
+            codes: s.codes.map((c) =>
+              c.id === codeId
+                ? { ...c, votes: [...c.votes.filter((v) => !v.mine), { mine: true, worked, at: now() }] }
+                : c,
+            ),
+          }),
+          () => server.voteCode(codeId, worked),
+        ),
 
-      setManaged: (bathroomId: string, managed: boolean) =>
-        patch((s) => ({
-          managedIds: managed
-            ? [...s.managedIds.filter((id) => id !== bathroomId), bathroomId]
-            : s.managedIds.filter((id) => id !== bathroomId),
-        })),
+      /** With a server, a claim waits for approval. The demo approves it on the spot. */
+      claimPlace: (bathroomId: string) =>
+        commit(
+          (s) =>
+            supabase
+              ? { pendingClaimIds: [...s.pendingClaimIds, bathroomId] }
+              : { managedIds: [...s.managedIds, bathroomId] },
+          () => server.setClaim(me(), bathroomId, true),
+        ),
+      /** Stops managing a place, or withdraws a claim. Takes its promotion down too. */
+      leavePlace: (bathroomId: string) => {
+        const promotion = latest.current.managedIds.includes(bathroomId)
+          ? latest.current.promotions.find((p) => p.bathroomId === bathroomId)
+          : undefined;
+        return commit(
+          (s) => ({
+            managedIds: s.managedIds.filter((id) => id !== bathroomId),
+            pendingClaimIds: s.pendingClaimIds.filter((id) => id !== bathroomId),
+            promotions: s.promotions.filter((p) => p.id !== promotion?.id),
+          }),
+          async () => {
+            if (promotion) await server.endPromotion(promotion.id);
+            await server.setClaim(me(), bathroomId, false);
+          },
+        );
+      },
       setCodeOptOut: (bathroomId: string, codeOptOut: boolean) =>
-        patch((s) => ({
-          bathrooms: s.bathrooms.map((b) => (b.id === bathroomId ? { ...b, codeOptOut } : b)),
-        })),
+        commit(
+          (s) => ({ bathrooms: s.bathrooms.map((b) => (b.id === bathroomId ? { ...b, codeOptOut } : b)) }),
+          () => server.setCodeOptOut(bathroomId, codeOptOut),
+          { reload: true },
+        ),
       /** One live promotion per bathroom: a new one replaces the old. */
-      startPromotion: (input: NewPromotion) =>
-        patch((s) => ({
-          promotions: [
-            {
-              ...input,
-              id: newId('p'),
-              createdBy: ME,
-              startsAt: now(),
-              views: 0,
-              directions: 0,
-              offersShown: 0,
-            },
-            ...s.promotions.filter((p) => p.bathroomId !== input.bathroomId),
-          ],
-        })),
+      startPromotion: (input: NewPromotion) => {
+        const promotion: Promotion = {
+          ...input,
+          id: newId(),
+          createdBy: me(),
+          startsAt: now(),
+          views: 0,
+          directions: 0,
+          offersShown: 0,
+        };
+        return commit(
+          (s) => ({
+            promotions: [promotion, ...s.promotions.filter((p) => p.bathroomId !== input.bathroomId)],
+          }),
+          () => server.startPromotion(promotion),
+        );
+      },
       endPromotion: (id: string) =>
-        patch((s) => ({ promotions: s.promotions.filter((p) => p.id !== id) })),
-      countPromotion: (id: string, event: 'views' | 'directions' | 'offersShown') =>
-        patch((s) => ({
-          promotions: s.promotions.map((p) => (p.id === id ? { ...p, [event]: p[event] + 1 } : p)),
-        })),
-    }),
-    [patch],
-  );
+        commit(
+          (s) => ({ promotions: s.promotions.filter((p) => p.id !== id) }),
+          () => server.endPromotion(id),
+        ),
+      /** A missed count isn't worth bothering anyone about, so this never reports failure. */
+      countPromotion: (id: string, event: 'views' | 'directions' | 'offersShown') => {
+        void commit(
+          (s) => ({ promotions: s.promotions.map((p) => (p.id === id ? { ...p, [event]: p[event] + 1 } : p)) }),
+          () => server.countPromotion(id, event).catch(() => {}),
+        );
+      },
+    };
+  }, [commit, latest, replace]);
 
+  const me = usersById.get(meId);
   return useMemo(
-    () => ({ ...state, ...lookups, ...actions, ready, me: usersById.get(ME) as User }),
-    [state, lookups, actions, ready, usersById],
+    () => ({
+      ...state,
+      ...lookups,
+      ...actions,
+      ...sync,
+      ready,
+      startFailed,
+      notice,
+      /** Real accounts are on. False in the demo. */
+      hasServer: supabase != null,
+      me: me ?? NOBODY,
+      signedIn: me != null,
+      /** Signed in, but hasn't picked a name yet. */
+      needsProfile: meId !== '' && me == null,
+    }),
+    [state, lookups, actions, sync, ready, startFailed, notice, me, meId],
   );
 }
 

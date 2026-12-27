@@ -3,7 +3,6 @@ import { FlatList, StyleSheet, View } from 'react-native';
 
 import { PersonRow } from '@/components/people/PersonRow';
 import { Tabs } from '@/components/ui/Tabs';
-import { ME } from '@/data/mock';
 import { plural } from '@/lib/format';
 import { flatten } from '@/lib/ranking';
 import { useAppStore } from '@/store/AppStore';
@@ -15,11 +14,11 @@ const TABS = [
 ] as const;
 
 export default function LeaderboardScreen() {
-  const { users, rankingOf, isFollowing, bathroom } = useAppStore();
+  const { meId, users, rankingOf, isFollowing, bathroom } = useAppStore();
   const [tab, setTab] = useState<'friends' | 'everyone'>('friends');
 
   const rows = users
-    .filter((u) => tab === 'everyone' || u.id === ME || isFollowing(u.id))
+    .filter((u) => tab === 'everyone' || u.id === meId || isFollowing(u.id))
     .map((user) => {
       const ids = flatten(rankingOf(user.id));
       return { user, count: ids.length, cities: new Set(ids.map((id) => bathroom(id)?.city)).size };
@@ -44,4 +43,4 @@ export default function LeaderboardScreen() {
   );
 }
 
-const styles = StyleSheet.create({ screen: { flex: 1, backgroundColor: Colors.porcelain } });
+const styles = StyleSheet.create({ screen: { flex: 1, backgroundColor: Colors.background } });

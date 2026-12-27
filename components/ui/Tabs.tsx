@@ -42,5 +42,5 @@ const styles = StyleSheet.create({
     borderBottomColor: Colors.line,
   },
   tab: { minHeight: 44, justifyContent: 'center', borderBottomWidth: 2.5, borderBottomColor: 'transparent', marginBottom: -1 },
-  selected: { borderBottomColor: Colors.aubergine },
+  selected: { borderBottomColor: Colors.primary },
 });

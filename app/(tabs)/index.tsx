@@ -9,6 +9,7 @@ import { PlaceRow, PromotedRow } from '@/components/place/PlaceRow';
 import { IconButton } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Divider, EmptyState } from '@/components/ui/Layout';
+import { usePullToRefresh } from '@/components/ui/refresh';
 import { Txt } from '@/components/ui/Txt';
 import { Wordmark } from '@/components/ui/Eyes';
 import { CITIES, CITY_NAMES, PLACE_TYPES } from '@/constants/places';
@@ -37,6 +38,8 @@ export default function NearbyScreen() {
   const [sort, setSort] = useState<Sort>('closest');
   const [bigMap, setBigMap] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  const refreshControl = usePullToRefresh();
 
   useEffect(() => {
     locate();
@@ -95,7 +98,7 @@ export default function NearbyScreen() {
       <View style={[styles.top, { paddingTop: insets.top + Space.sm }]}>
         <View style={styles.titleRow}>
           <Wordmark size={30} />
-          <IconButton icon="keypad-outline" label="Door codes" color={Colors.aubergine} onPress={() => router.push('/codes')} />
+          <IconButton icon="keypad-outline" label="Door codes" color={Colors.primaryText} onPress={() => router.push('/codes')} />
         </View>
         <View style={styles.search}>
           <Ionicons name="search" size={18} color={Colors.inkFaint} />
@@ -153,7 +156,7 @@ export default function NearbyScreen() {
           onPress={() => setBigMap((v) => !v)}
           style={({ pressed }) => [styles.mapToggle, pressed && { opacity: 0.7 }]}
         >
-          <Ionicons name={bigMap ? 'list' : 'expand'} size={20} color={Colors.aubergine} />
+          <Ionicons name={bigMap ? 'list' : 'expand'} size={20} color={Colors.primaryText} />
         </Pressable>
         {selected ? (
           <View style={styles.preview}>
@@ -165,6 +168,7 @@ export default function NearbyScreen() {
       {bigMap ? null : (
         <FlatList
           data={items}
+          refreshControl={refreshControl}
           keyExtractor={({ bathroom }) => bathroom.id}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
@@ -188,14 +192,14 @@ export default function NearbyScreen() {
                   style={({ pressed }) => [styles.urgent, pressed && { opacity: 0.75 }]}
                 >
                   <View style={styles.flex}>
-                    <Txt variant="strong" tone="onAubergine">
+                    <Txt variant="strong" tone="onPrimary">
                       Need to go now?
                     </Txt>
-                    <Txt variant="meta" tone="onAubergineSoft" numberOfLines={1}>
+                    <Txt variant="meta" tone="onPrimarySoft" numberOfLines={1}>
                       {urgent.bathroom.venue} is close, open and decent
                     </Txt>
                   </View>
-                  <Ionicons name="arrow-forward" size={20} color={Colors.onAubergine} />
+                  <Ionicons name="arrow-forward" size={20} color={Colors.onPrimary} />
                 </Pressable>
               ) : null}
               {promoted ? <PromotedRow bathroom={promoted.bathroom} distanceM={promoted.distanceM} /> : null}
@@ -226,7 +230,7 @@ export default function NearbyScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  screen: { flex: 1, backgroundColor: Colors.porcelain },
+  screen: { flex: 1, backgroundColor: Colors.background },
   top: { paddingHorizontal: Space.lg, gap: Space.xs },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginRight: -Space.sm },
   search: {
@@ -275,6 +279,6 @@ const styles = StyleSheet.create({
     padding: Space.md,
     paddingHorizontal: Space.lg,
     borderRadius: Radius.lg,
-    backgroundColor: Colors.aubergine,
+    backgroundColor: Colors.primary,
   },
 });

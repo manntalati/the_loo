@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/Button';
 import { Divider, LinkRow, Screen } from '@/components/ui/Layout';
 import { TileCover } from '@/components/ui/TileCover';
 import { Txt } from '@/components/ui/Txt';
-import { ME } from '@/data/mock';
 import { plural } from '@/lib/format';
 import { useAppStore } from '@/store/AppStore';
 import { Colors, Space } from '@/theme';
@@ -15,8 +14,8 @@ import { Colors, Space } from '@/theme';
 export default function AddToGuideScreen() {
   const router = useRouter();
   const { bathroomId } = useLocalSearchParams<{ bathroomId: string }>();
-  const { guides, bathroom, toggleGuideStop } = useAppStore();
-  const mine = guides.filter((g) => g.ownerId === ME);
+  const { meId, guides, bathroom, toggleGuideStop } = useAppStore();
+  const mine = guides.filter((g) => g.ownerId === meId);
 
   return (
     <Screen footer={<Button label="Done" onPress={() => router.back()} />}>
@@ -48,7 +47,7 @@ export default function AddToGuideScreen() {
                 <Ionicons
                   name={included ? 'checkmark-circle' : 'ellipse-outline'}
                   size={26}
-                  color={included ? Colors.aubergine : Colors.inkFaint}
+                  color={included ? Colors.primaryText : Colors.inkFaint}
                 />
               </Pressable>
             </View>

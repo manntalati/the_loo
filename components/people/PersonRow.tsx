@@ -6,14 +6,13 @@ import { Button } from '@/components/ui/Button';
 import { Txt } from '@/components/ui/Txt';
 import type { User } from '@/lib/types';
 import { useAppStore } from '@/store/AppStore';
-import { ME } from '@/data/mock';
 import { Colors, Space } from '@/theme';
 
 export function FollowButton({ userId, full }: { userId: string; full?: boolean }) {
-  const { isFollowing, followingOf, toggleFollow } = useAppStore();
-  if (userId === ME) return null;
+  const { meId, isFollowing, followingOf, toggleFollow } = useAppStore();
+  if (userId === meId) return null;
   const following = isFollowing(userId);
-  const followsMe = followingOf(userId).includes(ME);
+  const followsMe = followingOf(userId).includes(meId);
   return (
     <Button
       small={!full}
@@ -60,7 +59,7 @@ const styles = StyleSheet.create({
     gap: Space.md,
     paddingHorizontal: Space.lg,
     paddingVertical: Space.sm,
-    backgroundColor: Colors.porcelain,
+    backgroundColor: Colors.background,
   },
   person: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Space.md, minHeight: 48 },
   rank: { width: 24, fontVariant: ['tabular-nums'] },

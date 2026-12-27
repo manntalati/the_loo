@@ -21,7 +21,7 @@ const PERKS: { icon: IoniconName; title: string; body: string }[] = [
 export default function PlusScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { plusSince, setPlus, codes } = useAppStore();
+  const { plusSince, setPlus, codes, signedIn } = useAppStore();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const codeCount = new Set(codes.map((c) => c.bathroomId)).size;
@@ -38,19 +38,18 @@ export default function PlusScreen() {
     }
   };
 
-  const buy = () =>
-    run(async () => {
-      if ((await purchasePlus()) === 'purchased') {
-        setPlus(true);
-        router.back();
-      }
+  const buy = () => {
+    // Plus belongs to an account, so it follows you to a new phone.
+    if (!signedIn) return router.push('/welcome');
+    return run(async () => {
+      if ((await purchasePlus()) === 'purchased' && (await setPlus(true))) router.back();
     });
+  };
 
   const restore = () =>
     run(async () => {
       if (await restorePlus()) {
-        setPlus(true);
-        router.back();
+        if (await setPlus(true)) router.back();
       } else {
         setMessage('No earlier purchase found on this account.');
       }
@@ -60,14 +59,14 @@ export default function PlusScreen() {
     <View style={styles.screen}>
       <ScrollView contentContainerStyle={[styles.content, { paddingTop: Math.max(insets.top, Space.lg) }]}>
         <View style={styles.close}>
-          <IconButton icon="close" label="Close" color={Colors.onAubergine} onPress={() => router.back()} />
+          <IconButton icon="close" label="Close" color={Colors.onPrimary} onPress={() => router.back()} />
         </View>
         <View style={styles.keypad} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((n) => {
             const lit = '2584'.includes(n);
             return (
               <View key={n} style={[styles.key, lit && styles.keyLit]}>
-                <Txt variant="title" tone={lit ? 'ink' : 'onAubergineSoft'}>
+                <Txt variant="title" tone={lit ? 'ink' : 'onPrimarySoft'}>
                   {n}
                 </Txt>
               </View>
@@ -75,22 +74,22 @@ export default function PlusScreen() {
           })}
         </View>
         <View style={styles.head}>
-          <Txt variant="display" tone="onAubergine">
+          <Txt variant="display" tone="onPrimary">
             No more asking for the code
           </Txt>
-          <Txt tone="onAubergineSoft">
+          <Txt tone="onPrimarySoft">
             The Loo Plus opens {plural(codeCount, 'locked bathroom')} so far, and every one added after that.
           </Txt>
         </View>
         <View style={styles.perks}>
           {PERKS.map((perk) => (
             <View key={perk.title} style={styles.perk}>
-              <Ionicons name={perk.icon} size={22} color={Colors.tile} />
+              <Ionicons name={perk.icon} size={22} color={Colors.onPrimary} />
               <View style={styles.flex}>
-                <Txt variant="strong" tone="onAubergine">
+                <Txt variant="strong" tone="onPrimary">
                   {perk.title}
                 </Txt>
-                <Txt variant="meta" tone="onAubergineSoft">
+                <Txt variant="meta" tone="onPrimarySoft">
                   {perk.body}
                 </Txt>
               </View>
@@ -101,7 +100,7 @@ export default function PlusScreen() {
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, Space.lg) }]}>
         {plusSince ? (
           <>
-            <Txt variant="strong" tone="onAubergine" style={styles.centered}>
+            <Txt variant="strong" tone="onPrimary" style={styles.centered}>
               You're a member since {shortDate(plusSince)}
             </Txt>
             <Button kind="light" label="Browse door codes" onPress={() => router.replace('/codes')} />
@@ -113,7 +112,7 @@ export default function PlusScreen() {
             <Button label="Restore purchase" onPress={restore} disabled={busy} style={styles.ghost} />
           </>
         )}
-        <Txt variant="meta" tone="onAubergineSoft" style={styles.centered} accessibilityLiveRegion="polite">
+        <Txt variant="meta" tone="onPrimarySoft" style={styles.centered} accessibilityLiveRegion="polite">
           {message ??
             (IS_PREVIEW_BILLING
               ? 'Preview build: Plus unlocks for free and nothing is charged.'
@@ -127,7 +126,7 @@ export default function PlusScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   centered: { textAlign: 'center' },
-  screen: { flex: 1, backgroundColor: Colors.aubergine },
+  screen: { flex: 1, backgroundColor: Colors.primary },
   content: { padding: Space.xl, gap: Space.xl },
   close: { alignItems: 'flex-end', marginRight: -Space.sm, marginBottom: -Space.xl },
   keypad: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, width: 3 * 56 + 12 },
@@ -138,12 +137,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
-    borderColor: Colors.aubergineLine,
+    borderColor: Colors.primaryLine,
   },
-  keyLit: { backgroundColor: Colors.tile, borderColor: Colors.tile },
+  keyLit: { backgroundColor: Colors.tint, borderColor: Colors.tint },
   head: { gap: Space.sm },
   perks: { gap: Space.lg },
   perk: { flexDirection: 'row', gap: Space.lg },
   footer: { paddingHorizontal: Space.xl, paddingTop: Space.md, gap: Space.sm },
-  ghost: { borderRadius: Radius.md, borderColor: Colors.aubergineLine },
+  ghost: { borderRadius: Radius.md, borderColor: Colors.primaryLine },
 });

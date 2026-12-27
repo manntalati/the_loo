@@ -32,10 +32,10 @@ export default function CodesScreen() {
     <Screen>
       {plusSince ? null : (
         <View style={styles.pitch}>
-          <Txt variant="title" tone="onAubergine">
+          <Txt variant="title" tone="onPrimary">
             {plural(rows.length, 'code')} waiting
           </Txt>
-          <Txt tone="onAubergineSoft">Plus shows them all, here and on every bathroom, for {PLUS_PRICE} a month.</Txt>
+          <Txt tone="onPrimarySoft">Plus shows them all, here and on every bathroom, for {PLUS_PRICE} a month.</Txt>
           <Button kind="light" label="See what's in Plus" onPress={() => router.push('/plus')} />
         </View>
       )}
@@ -45,7 +45,7 @@ export default function CodesScreen() {
         <View style={styles.bleed}>
           {rows.map(({ bathroom, code, distanceM }, i) => {
             const status = codeStatus(code);
-            const visible = canSeeCode(code);
+            const digits = canSeeCode(code) ? code.code : null;
             return (
               <View key={bathroom.id}>
                 {i > 0 ? <Divider /> : null}
@@ -56,10 +56,10 @@ export default function CodesScreen() {
                   trailing={
                     <View style={[styles.code, !status.reliable && styles.stale]}>
                       <Txt
-                        accessibilityLabel={visible ? `Code ${[...code.code].join(' ')}` : 'Code hidden'}
+                        accessibilityLabel={digits ? `Code ${[...digits].join(' ')}` : 'Code hidden'}
                         style={styles.digits}
                       >
-                        {visible ? code.code : '••••'}
+                        {digits ?? '••••'}
                       </Txt>
                     </View>
                   }
@@ -75,8 +75,8 @@ export default function CodesScreen() {
 
 const styles = StyleSheet.create({
   bleed: { marginHorizontal: -Space.lg },
-  pitch: { padding: Space.lg, gap: Space.md, borderRadius: Radius.lg, backgroundColor: Colors.aubergine },
-  code: { minWidth: 74, alignItems: 'center', paddingHorizontal: Space.md, paddingVertical: Space.sm, borderRadius: 9, backgroundColor: Colors.tile },
+  pitch: { padding: Space.lg, gap: Space.md, borderRadius: Radius.lg, backgroundColor: Colors.primary },
+  code: { minWidth: 74, alignItems: 'center', paddingHorizontal: Space.md, paddingVertical: Space.sm, borderRadius: 9, backgroundColor: Colors.tint },
   stale: { backgroundColor: Colors.sunken },
   digits: { fontFamily: Font.bold, fontSize: 19, letterSpacing: 1.5, fontVariant: ['tabular-nums'] },
 });

@@ -8,7 +8,6 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Divider, EmptyState, LinkRow, Screen } from '@/components/ui/Layout';
 import { Txt } from '@/components/ui/Txt';
-import { ME } from '@/data/mock';
 import { timeAgo } from '@/lib/format';
 import { useAppStore } from '@/store/AppStore';
 import { Colors, Font, Radius, Space } from '@/theme';
@@ -17,7 +16,7 @@ import { Colors, Font, Radius, Space } from '@/theme';
 export default function ActivityScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { ratings, comments, user, bathroom, addComment, removeRating } = useAppStore();
+  const { meId, ratings, comments, user, bathroom, addComment, removeRating } = useAppStore();
   const [text, setText] = useState('');
 
   const rating = ratings.find((r) => r.id === id);
@@ -71,7 +70,7 @@ export default function ActivityScreen() {
                 <Avatar user={author} size={32} />
                 <View style={styles.flex}>
                   <Txt variant="meta" tone="faint">
-                    <Txt variant="metaStrong">{author.id === ME ? 'You' : author.name}</Txt> {timeAgo(comment.createdAt)}
+                    <Txt variant="metaStrong">{author.id === meId ? 'You' : author.name}</Txt> {timeAgo(comment.createdAt)}
                   </Txt>
                   <Txt>{comment.text}</Txt>
                 </View>
@@ -79,7 +78,7 @@ export default function ActivityScreen() {
             ) : null;
           })
         )}
-        {rating.userId === ME ? (
+        {rating.userId === meId ? (
           <View>
             <Divider />
             <LinkRow

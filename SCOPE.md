@@ -7,7 +7,8 @@ you're done, and see where your friends go.
 
 The home tab is still a map, not a feed. Someone opening the app usually needs a
 bathroom now, so Nearby comes first and nothing sits in front of it, including
-sign-up. Ranking, friends and guides are why people come back.
+sign-up. Signed out, you can find a bathroom, see its score and get directions.
+Everything else asks for an account. Ranking, friends and guides are why people come back.
 
 ## Core loops
 
@@ -30,12 +31,12 @@ everyone's, with a separate average for the people you follow.
 
 Shows door codes. Anyone can add a code or report that one stopped working. The
 newest three votes decide whether a code is trusted. You can always see a code you
-added yourself.
+added yourself. The server holds the digits back from everyone else.
 
 ## Promotions for businesses
 
 A business claims its place and runs an offer. It gets the top slot in Nearby, a
-yellow map pin and an offer card people show at the counter.
+ringed map pin and an offer card people show at the counter.
 
 - Always labeled "Promoted".
 - Changes placement, never the score.
@@ -47,21 +48,23 @@ yellow map pin and an offer card people show at the counter.
 |---|---|---|
 | Platform | React Native and Expo, SDK 54 | One codebase for iPhone and Android, and it runs in the App Store version of Expo Go. |
 | Scoring | Comparisons, not a slider | It's what makes Beli's numbers mean something. |
-| Look | Aubergine, tile pink, porcelain, pampas yellow | Vintage bathroom colors. Yellow only ever means paid. |
+| Look | Cobalt blue on white, orange for promotions | The blue of a restroom sign, and nothing like Beli's green. Orange only ever means paid. |
+| Server | Supabase, with the rules in the database | The app's key is public, so the database has to be what says no. |
+| Privacy | Signed-out visitors never see who went where | Where someone uses the bathroom is personal. Members can see each other's visits. |
 | Theme | Light only for now | One theme done well first. |
 
 ## Before launch
 
-1. **Server and accounts.** Supabase is the proposal: Postgres with PostGIS for
-   distance, plus auth and photo storage. The actions in `store/AppStore.tsx` are
-   the list of calls it needs. Sign in with Apple is worth including from the start.
-2. **Codes checked on the server.** Codes must only be sent to paying members. In this
-   build they're in the app itself.
-3. **Payments.** In-app purchase through RevenueCat, in `lib/billing.ts`.
+1. **Payments.** In-app purchase through RevenueCat, in `lib/billing.ts`, with a webhook
+   that writes to `subscriptions`. Then turn off `free_plus_preview`.
+2. **Email.** An email provider, so password resets reach people. Then turn on email
+   confirmation.
+3. **Safety tools.** Apple requires reporting, blocking and moderation for apps with
+   user posts. Photos in bathrooms need extra care. Private profiles belong here too.
 4. **Real bathrooms.** Import OpenStreetMap `amenity=toilets` and Refuge Restrooms.
    Check each license first.
-5. **Safety tools.** Apple requires reporting, blocking and moderation for apps with
-   user posts. Photos in bathrooms need extra care.
-6. **Business side.** Prove ownership of a place, set a price, and check Apple's
-   rules on selling ads inside the app before charging there.
-7. **Account deletion.** Apple requires it once there are accounts.
+5. **Business side.** Decide how to prove someone owns a place (approval is by hand
+   today), set a price, and check Apple's rules on selling ads inside the app.
+6. **Load less.** The app downloads every bathroom and ranking when it opens. That's
+   fine for a few thousand. Past that, load by area (PostGIS) and page the feed.
+7. **Sign in with Apple.** Quicker than a password, and required if you add Google.

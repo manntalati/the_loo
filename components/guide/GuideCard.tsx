@@ -3,7 +3,6 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { TileCover } from '@/components/ui/TileCover';
 import { Txt } from '@/components/ui/Txt';
-import { ME } from '@/data/mock';
 import { plural } from '@/lib/format';
 import type { Guide } from '@/lib/types';
 import { useAppStore } from '@/store/AppStore';
@@ -11,8 +10,8 @@ import { Colors, Radius, Space } from '@/theme';
 
 export function GuideCard({ guide }: { guide: Guide }) {
   const router = useRouter();
-  const { user } = useAppStore();
-  const owner = guide.ownerId === ME ? 'you' : user(guide.ownerId)?.name;
+  const { meId, user } = useAppStore();
+  const owner = guide.ownerId === meId ? 'you' : user(guide.ownerId)?.name;
   return (
     <Pressable
       accessibilityRole="button"

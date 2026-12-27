@@ -16,14 +16,15 @@ import { Colors, Radius, Space } from '@/theme';
 /** Where a gas station, restaurant or shop turns its bathroom into foot traffic. */
 export default function BusinessScreen() {
   const { claim } = useLocalSearchParams<{ claim?: string }>();
-  const { bathrooms, bathroom, managedIds, setManaged } = useAppStore();
+  const { bathrooms, bathroom, managedIds, pendingClaimIds, claimPlace, leavePlace, hasServer } = useAppStore();
   const claimed = claim ? bathroom(claim) : undefined;
   const [query, setQuery] = useState(claimed?.venue ?? '');
 
   const managed = managedIds.flatMap((id) => bathroom(id) ?? []);
+  const pending = pendingClaimIds.flatMap((id) => bathroom(id) ?? []);
   const q = query.trim().toLowerCase();
   const results = q
-    ? bathrooms.filter((b) => !managedIds.includes(b.id) && `${b.venue} ${b.city}`.toLowerCase().includes(q)).slice(0, 5)
+    ? bathrooms.filter((b) => !managedIds.includes(b.id) && !pendingClaimIds.includes(b.id) && `${b.venue} ${b.city}`.toLowerCase().includes(q)).slice(0, 5)
     : [];
   const example = bathroom('b-prairie');
 
@@ -53,6 +54,20 @@ export default function BusinessScreen() {
         managed.map((b) => <ManagedPlace key={b.id} bathroom={b} />)
       )}
 
+      {pending.length ? (
+        <Section title="Waiting for approval">
+          <View style={styles.bleed}>
+            {pending.map((b) => (
+              <PlaceRow
+                key={b.id}
+                bathroom={b}
+                trailing={<Button small kind="outline" label="Withdraw" onPress={() => leavePlace(b.id)} />}
+              />
+            ))}
+          </View>
+        </Section>
+      ) : null}
+
       <Section title={managed.length ? 'Add another place' : 'Find your place'}>
         <Field label="Business name" value={query} onChangeText={setQuery} placeholder="Prairie Pump & Go" autoCorrect={false} />
         <View style={styles.bleed}>
@@ -62,11 +77,11 @@ export default function BusinessScreen() {
               <PlaceRow
                 bathroom={b}
                 onPress={() => {
-                  setManaged(b.id, true);
+                  void claimPlace(b.id);
                   setQuery('');
                 }}
                 trailing={
-                  <Txt variant="metaStrong" tone="aubergine">
+                  <Txt variant="metaStrong" tone="primary">
                     This is mine
                   </Txt>
                 }
@@ -76,7 +91,9 @@ export default function BusinessScreen() {
         </View>
         {q && results.length === 0 ? <Txt tone="soft">Not on The Loo yet. Rank it first to add it.</Txt> : null}
         <Txt variant="meta" tone="faint">
-          Preview build: claims are approved right away. The real app will check that you own the place.
+          {hasServer
+            ? 'We check that you run the place before you can promote it or change its door code.'
+            : 'Demo: claims are approved right away. With accounts on, someone checks that you own the place.'}
         </Txt>
       </Section>
     </Screen>
@@ -85,7 +102,7 @@ export default function BusinessScreen() {
 
 function ManagedPlace({ bathroom }: { bathroom: Bathroom }) {
   const router = useRouter();
-  const { statsFor, promotionFor, endPromotion, setCodeOptOut, setManaged } = useAppStore();
+  const { statsFor, promotionFor, endPromotion, setCodeOptOut, leavePlace } = useAppStore();
   const stats = statsFor(bathroom.id);
   const promotion = promotionFor(bathroom.id);
   const promote = () => router.push({ pathname: '/business/promote', params: { bathroomId: bathroom.id } });
@@ -104,7 +121,7 @@ function ManagedPlace({ bathroom }: { bathroom: Bathroom }) {
 
       {promotion ? (
         <View style={styles.promo}>
-          <Txt variant="metaStrong" tone="onPampas">
+          <Txt variant="metaStrong" tone="onPromo">
             Live until {shortDate(promotion.endsAt)}
           </Txt>
           <Txt variant="heading">{promotion.offer}</Txt>
@@ -135,12 +152,12 @@ function ManagedPlace({ bathroom }: { bathroom: Bathroom }) {
         <Switch
           accessibilityLabel="Share the door code"
           value={!bathroom.codeOptOut}
-          onValueChange={(on) => setCodeOptOut(bathroom.id, !on)}
-          trackColor={{ true: Colors.aubergine, false: Colors.line }}
+          onValueChange={(on) => void setCodeOptOut(bathroom.id, !on)}
+          trackColor={{ true: Colors.primary, false: Colors.line }}
           thumbColor={Colors.surface}
         />
       </View>
-      <LinkRow icon="log-out-outline" title="Stop managing this place" danger onPress={() => setManaged(bathroom.id, false)} />
+      <LinkRow icon="log-out-outline" title="Stop managing this place" danger onPress={() => leavePlace(bathroom.id)} />
     </View>
   );
 }
@@ -162,7 +179,7 @@ const styles = StyleSheet.create({
   example: { margin: -Space.md },
   managed: { gap: Space.lg, paddingBottom: Space.sm, borderBottomWidth: 1, borderBottomColor: Colors.line },
   managedHead: { flexDirection: 'row', alignItems: 'center', gap: Space.md },
-  promo: { padding: Space.lg, gap: Space.xs, borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.pampas, backgroundColor: Colors.pampasWash },
+  promo: { padding: Space.lg, gap: Space.xs, borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.promo, backgroundColor: Colors.promoWash },
   numbers: { flexDirection: 'row', marginVertical: Space.md },
   row: { flexDirection: 'row', gap: Space.sm },
   toggle: { flexDirection: 'row', alignItems: 'center', gap: Space.lg },

@@ -14,7 +14,7 @@ interface ChipProps {
 }
 
 export function Chip({ label, icon, selected = false, onPress }: ChipProps) {
-  const color = selected ? Colors.onAubergine : Colors.ink;
+  const color = selected ? Colors.onPrimary : Colors.ink;
   const content = (
     <>
       {icon ? <Ionicons name={icon} size={16} color={color} /> : null}
@@ -49,6 +49,6 @@ const styles = StyleSheet.create({
     borderColor: Colors.line,
     backgroundColor: Colors.surface,
   },
-  selected: { backgroundColor: Colors.aubergine, borderColor: Colors.aubergine },
+  selected: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   readOnly: { backgroundColor: Colors.sunken, borderColor: Colors.sunken, minHeight: 32 },
 });

@@ -60,6 +60,6 @@ export default function LooMap({
 
 const styles = StyleSheet.create({
   pin: { padding: 2, borderRadius: 11, backgroundColor: Colors.surface },
-  promoted: { backgroundColor: Colors.pampas, padding: 3 },
+  promoted: { backgroundColor: Colors.promo, padding: 3 },
   selected: { padding: 3 },
 });

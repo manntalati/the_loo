@@ -17,7 +17,7 @@ const LENGTHS = [7, 14, 30];
 export default function PromoteScreen() {
   const router = useRouter();
   const { bathroomId } = useLocalSearchParams<{ bathroomId: string }>();
-  const { bathroom, statsFor, promotionFor, startPromotion } = useAppStore();
+  const { bathroom, statsFor, promotionFor, startPromotion, hasServer } = useAppStore();
   const current = promotionFor(bathroomId);
   const [headline, setHeadline] = useState(current?.headline ?? '');
   const [offer, setOffer] = useState(current?.offer ?? '');
@@ -41,7 +41,7 @@ export default function PromoteScreen() {
         <>
           <Button label="Start promotion" onPress={start} disabled={!ready} />
           <Txt variant="meta" tone="faint" style={styles.centered}>
-            Preview build: goes live on this phone only, and nothing is charged.
+            {hasServer ? 'Goes live right away. Nothing is charged during the preview.' : 'Demo: only shows on this phone.'}
           </Txt>
         </>
       }
@@ -71,14 +71,14 @@ export default function PromoteScreen() {
       <Section title="Preview">
         <View style={styles.preview}>
           <View style={styles.flex}>
-            <Txt variant="metaStrong" tone="onPampas">
+            <Txt variant="metaStrong" tone="onPromo">
               Promoted
             </Txt>
             <Txt variant="strong">{place?.venue}</Txt>
             <Txt variant="meta" tone="soft">
               {headline.trim() || 'Why stop here'}
             </Txt>
-            <Txt variant="metaStrong" tone="onPampas">
+            <Txt variant="metaStrong" tone="onPromo">
               {offer.trim() || 'Your offer'}
             </Txt>
           </View>
@@ -100,7 +100,7 @@ const styles = StyleSheet.create({
     padding: Space.md,
     borderRadius: Radius.lg,
     borderWidth: 1,
-    borderColor: Colors.pampas,
-    backgroundColor: Colors.pampasWash,
+    borderColor: Colors.promo,
+    backgroundColor: Colors.promoWash,
   },
 });

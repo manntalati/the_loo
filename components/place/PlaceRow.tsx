@@ -87,7 +87,7 @@ export function PromotedRow({ bathroom, distanceM }: { bathroom: Bathroom; dista
       style={({ pressed }) => [styles.promoted, pressed && { opacity: 0.75 }]}
     >
       <View style={styles.body}>
-        <Txt variant="metaStrong" tone="onPampas">
+        <Txt variant="metaStrong" tone="onPromo">
           Promoted{distanceM == null ? '' : ` · ${formatDistance(distanceM)}`}
         </Txt>
         <Txt variant="strong" numberOfLines={1}>
@@ -97,8 +97,8 @@ export function PromotedRow({ bathroom, distanceM }: { bathroom: Bathroom; dista
           {promotion.headline}
         </Txt>
         <View style={styles.facts}>
-          <Ionicons name="pricetag" size={14} color={Colors.onPampas} />
-          <Txt variant="metaStrong" tone="onPampas" style={styles.flex}>
+          <Ionicons name="pricetag" size={14} color={Colors.onPromo} />
+          <Txt variant="metaStrong" tone="onPromo" style={styles.flex}>
             {promotion.offer}
           </Txt>
         </View>
@@ -129,8 +129,8 @@ const styles = StyleSheet.create({
     marginBottom: Space.xs,
     padding: Space.md,
     borderRadius: Radius.lg,
-    backgroundColor: Colors.pampasWash,
+    backgroundColor: Colors.promoWash,
     borderWidth: 1,
-    borderColor: Colors.pampas,
+    borderColor: Colors.promo,
   },
 });

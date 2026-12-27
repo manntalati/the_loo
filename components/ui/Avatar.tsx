@@ -4,10 +4,10 @@ import type { User } from '@/lib/types';
 import { Colors, Font } from '@/theme';
 
 const TONES = [
-  [Colors.tile, Colors.ink],
-  [Colors.aubergine, Colors.onAubergine],
-  ['#93406F', '#FFFFFF'],
-  ['#E6DCE3', Colors.ink],
+  [Colors.tint, Colors.ink],
+  [Colors.primary, Colors.onPrimary],
+  [Colors.mid, Colors.onMid],
+  [Colors.low, Colors.ink],
 ] as const;
 
 /** Initials on a color picked from the person's id, so it never changes. */

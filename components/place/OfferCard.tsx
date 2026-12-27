@@ -22,16 +22,16 @@ export function OfferCard({ promotion }: { promotion: Promotion }) {
       }}
       style={({ pressed }) => [styles.card, open && styles.open, pressed && { opacity: 0.8 }]}
     >
-      <Txt variant="metaStrong" tone="onPampas">
+      <Txt variant="metaStrong" tone="onPromo">
         Promoted · {promotion.headline}
       </Txt>
       <View style={styles.row}>
-        <Ionicons name="pricetag" size={20} color={Colors.onPampas} />
-        <Txt variant={open ? 'title' : 'heading'} tone="onPampas" style={styles.flex}>
+        <Ionicons name="pricetag" size={20} color={Colors.onPromo} />
+        <Txt variant={open ? 'title' : 'heading'} tone="onPromo" style={styles.flex}>
           {promotion.offer}
         </Txt>
       </View>
-      <Txt variant="meta" tone="onPampas">
+      <Txt variant="meta" tone="onPromo">
         {open ? `Show this screen at the counter. Good until ${shortDate(promotion.endsAt)}.` : 'Tap to use it'}
       </Txt>
     </Pressable>
@@ -45,9 +45,9 @@ const styles = StyleSheet.create({
     gap: Space.sm,
     borderRadius: Radius.lg,
     borderWidth: 1,
-    borderColor: Colors.pampas,
-    backgroundColor: Colors.pampasWash,
+    borderColor: Colors.promo,
+    backgroundColor: Colors.promoWash,
   },
-  open: { backgroundColor: Colors.pampas },
+  open: { backgroundColor: Colors.promo },
   row: { flexDirection: 'row', alignItems: 'center', gap: Space.sm },
 });

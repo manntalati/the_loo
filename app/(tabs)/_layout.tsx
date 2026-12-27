@@ -3,24 +3,29 @@ import { Redirect, Tabs, useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { SignInPrompt } from '@/components/account/SignInPrompt';
 import { useAppStore } from '@/store/AppStore';
 import { Colors, Font } from '@/theme';
 
 export default function TabLayout() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { onboarded } = useAppStore();
+  const { onboarded, signedIn, needsProfile } = useAppStore();
   if (!onboarded) return <Redirect href="/welcome" />;
+  if (needsProfile) return <Redirect href="/finish-profile" />;
   return (
     <Tabs
+      screenLayout={({ route, options, children }) =>
+        signedIn || route.name === 'index' ? <>{children}</> : <SignInPrompt title={options.title} />
+      }
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: Colors.aubergine,
+        tabBarActiveTintColor: Colors.primaryText,
         tabBarInactiveTintColor: Colors.inkFaint,
         tabBarStyle: {
           height: 58 + insets.bottom,
           paddingTop: 4,
-          backgroundColor: Colors.porcelain,
+          backgroundColor: Colors.background,
           borderTopColor: Colors.line,
         },
         tabBarLabelStyle: { fontFamily: Font.semibold, fontSize: 11 },
@@ -50,7 +55,7 @@ export default function TabLayout() {
           title: 'Rank',
           tabBarIcon: () => (
             <View style={styles.add}>
-              <Ionicons name="add" size={24} color={Colors.onAubergine} />
+              <Ionicons name="add" size={24} color={Colors.onPrimary} />
             </View>
           ),
         }}
@@ -91,6 +96,6 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.aubergine,
+    backgroundColor: Colors.primary,
   },
 });

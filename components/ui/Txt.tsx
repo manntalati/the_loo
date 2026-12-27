@@ -3,16 +3,16 @@ import { StyleSheet, Text, type TextProps } from 'react-native';
 import { Colors, Font } from '@/theme';
 
 type Variant = 'display' | 'title' | 'heading' | 'strong' | 'body' | 'meta' | 'metaStrong';
-type Tone = 'ink' | 'soft' | 'faint' | 'aubergine' | 'onAubergine' | 'onAubergineSoft' | 'onPampas' | 'danger';
+type Tone = 'ink' | 'soft' | 'faint' | 'primary' | 'onPrimary' | 'onPrimarySoft' | 'onPromo' | 'danger';
 
 const TONES: Record<Tone, string> = {
   ink: Colors.ink,
   soft: Colors.inkSoft,
   faint: Colors.inkFaint,
-  aubergine: Colors.aubergine,
-  onAubergine: Colors.onAubergine,
-  onAubergineSoft: Colors.onAubergineSoft,
-  onPampas: Colors.onPampas,
+  primary: Colors.primaryText,
+  onPrimary: Colors.onPrimary,
+  onPrimarySoft: Colors.onPrimarySoft,
+  onPromo: Colors.onPromo,
   danger: Colors.danger,
 };
 

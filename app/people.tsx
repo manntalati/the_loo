@@ -4,26 +4,29 @@ import { Share, StyleSheet, View } from 'react-native';
 import { PersonRow } from '@/components/people/PersonRow';
 import { Field } from '@/components/ui/Field';
 import { LinkRow, Screen, Section } from '@/components/ui/Layout';
+import { useReloadOnFocus } from '@/components/ui/refresh';
 import { Txt } from '@/components/ui/Txt';
-import { ME } from '@/data/mock';
 import { plural } from '@/lib/format';
 import { flatten } from '@/lib/ranking';
 import { useAppStore } from '@/store/AppStore';
 import { Space } from '@/theme';
 
 export default function PeopleScreen() {
-  const { users, me, isFollowing, followingOf, rankingOf } = useAppStore();
+  const { meId, users, me, followingOf, rankingOf } = useAppStore();
   const [query, setQuery] = useState('');
   // Fixed at open, so following someone does not make their row jump away.
-  const [suggested] = useState(() => users.filter((u) => u.id !== ME && !isFollowing(u.id)));
+  const [followedAtOpen] = useState(() => new Set(followingOf(meId)));
+  const suggested = users.filter((u) => u.id !== meId && !followedAtOpen.has(u.id));
+
+  useReloadOnFocus();
 
   const q = query.trim().toLowerCase().replace(/^@/, '');
   const shown = q
-    ? users.filter((u) => u.id !== ME && `${u.name} ${u.handle} ${u.city}`.toLowerCase().includes(q))
+    ? users.filter((u) => u.id !== meId && `${u.name} ${u.handle} ${u.city}`.toLowerCase().includes(q))
     : suggested;
 
   const detail = (id: string) => {
-    const mutual = followingOf(ME).filter((friend) => followingOf(friend).includes(id)).length;
+    const mutual = followingOf(meId).filter((friend) => followingOf(friend).includes(id)).length;
     const count = plural(flatten(rankingOf(id)).length, 'bathroom');
     return mutual ? `${count} · followed by ${plural(mutual, 'friend')}` : count;
   };

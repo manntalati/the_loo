@@ -15,7 +15,6 @@ import { ScoreTile } from '@/components/ui/ScoreTile';
 import { Txt } from '@/components/ui/Txt';
 import { BUCKET_LABEL, CITIES, CITY_NAMES } from '@/constants/places';
 import { AMENITY_TAGS, CONDITION_TAGS } from '@/constants/tags';
-import { ME } from '@/data/mock';
 import { plural } from '@/lib/format';
 import { distanceMeters } from '@/lib/geo';
 import { BUCKETS, answerSearch, flatten, nextOpponent, startSearch, type Answer, type Search } from '@/lib/ranking';
@@ -56,7 +55,7 @@ export default function RankScreen() {
     spot: origin,
   });
 
-  const previous = place && store.ratingBy(ME, place.id);
+  const previous = place && store.ratingBy(store.meId, place.id);
   const [bucket, setBucket] = useState<Bucket | null>(null);
   const [amenities, setAmenities] = useState<string[]>(previous?.amenities ?? []);
   const [conditions, setConditions] = useState<string[]>([]);
@@ -67,7 +66,7 @@ export default function RankScreen() {
   // Past answers are kept so "Undo" can step back through them.
   const [searches, setSearches] = useState<Search[]>([]);
 
-  const ranking = rankingOf(ME);
+  const ranking = rankingOf(store.meId);
   const rivals = bucket && place ? ranking[bucket].filter((id) => id !== place.id) : [];
 
   const choices = useMemo(() => {
@@ -80,7 +79,7 @@ export default function RankScreen() {
   }, [bathrooms, origin, query]);
 
   const choose = (bathroom: Bathroom) => {
-    const mine = store.ratingBy(ME, bathroom.id);
+    const mine = store.ratingBy(store.meId, bathroom.id);
     setPlace(bathroom);
     setAmenities(mine?.amenities ?? []);
     setCaption(mine?.caption ?? '');
@@ -163,7 +162,7 @@ export default function RankScreen() {
               <PlaceRow
                 bathroom={bathroom}
                 distanceM={distanceM}
-                score={scoreOf(ME, bathroom.id)}
+                score={scoreOf(store.meId, bathroom.id)}
                 onPress={() => choose(bathroom)}
               />
               <Divider />
@@ -213,7 +212,7 @@ export default function RankScreen() {
   }
 
   if (step === 'visit') {
-    const friends = store.followingOf(ME).flatMap((id) => store.user(id) ?? []);
+    const friends = store.followingOf(store.meId).flatMap((id) => store.user(id) ?? []);
     return (
       <Screen footer={<Button label="Continue" onPress={startCompare} disabled={!bucket} />}>
         <View style={styles.tight}>
@@ -334,7 +333,7 @@ export default function RankScreen() {
       >
         <View style={styles.result}>
           <Reveal>
-            <ScoreTile score={scoreOf(ME, place.id)} size={132} />
+            <ScoreTile score={scoreOf(store.meId, place.id)} size={132} />
           </Reveal>
           <Txt variant="title" style={styles.centered}>
             {place.venue}
@@ -356,7 +355,7 @@ function Contender({ bathroom, label, onPress }: { bathroom: Bathroom; label: st
       onPress={onPress}
       style={({ pressed }) => [styles.contender, pressed && styles.contenderPressed]}
     >
-      <Txt variant="metaStrong" tone="aubergine">
+      <Txt variant="metaStrong" tone="primary">
         {label}
       </Txt>
       <Txt variant="title">{bathroom.venue}</Txt>
@@ -369,7 +368,7 @@ function Contender({ bathroom, label, onPress }: { bathroom: Bathroom; label: st
 
 /** What sits just above and below, so the score has some context. */
 function Neighbors({ order, id }: { order: string[]; id: string }) {
-  const { bathroom, scoreOf } = useAppStore();
+  const { meId, bathroom, scoreOf } = useAppStore();
   const at = order.indexOf(id);
   const start = Math.max(0, at - 1);
   const slice = order.slice(start, at + 2);
@@ -379,8 +378,8 @@ function Neighbors({ order, id }: { order: string[]; id: string }) {
       {slice.map((x, i) => {
         const b = bathroom(x);
         return b ? (
-          <View key={x} style={x === id && { backgroundColor: Colors.tileWash }}>
-            <PlaceRow bathroom={b} rank={start + i + 1} score={scoreOf(ME, x)} onPress={() => {}} />
+          <View key={x} style={x === id && { backgroundColor: Colors.tintWash }}>
+            <PlaceRow bathroom={b} rank={start + i + 1} score={scoreOf(meId, x)} onPress={() => {}} />
           </View>
         ) : null;
       })}
@@ -425,7 +424,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.line,
     backgroundColor: Colors.surface,
   },
-  bucketSelected: { borderColor: Colors.aubergine, backgroundColor: Colors.tileWash },
+  bucketSelected: { borderColor: Colors.primary, backgroundColor: Colors.tintWash },
   swatch: { width: 44, height: 44, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: Radius.md },
   versus: { gap: Space.md },
@@ -439,7 +438,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.line,
     backgroundColor: Colors.surface,
   },
-  contenderPressed: { borderColor: Colors.aubergine, backgroundColor: Colors.tileWash },
+  contenderPressed: { borderColor: Colors.primary, backgroundColor: Colors.tintWash },
   compareFooter: { flexDirection: 'row', gap: Space.sm },
   result: { alignItems: 'center', gap: Space.md, paddingTop: Space.xl },
   neighbors: { borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.line, backgroundColor: Colors.surface, overflow: 'hidden' },

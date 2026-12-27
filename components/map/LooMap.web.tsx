@@ -26,7 +26,7 @@ export default function LooMap({ center, pins = [], selectedId, onSelect, span =
             style={[
               styles.pin,
               { left: `${x}%`, top: `${y}%`, zIndex: selected ? 2 : 1 },
-              pin.promoted && { backgroundColor: Colors.pampas },
+              pin.promoted && { backgroundColor: Colors.promo },
             ]}
           >
             <ScoreTile score={pin.score} size={selected ? 42 : 32} />

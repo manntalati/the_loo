@@ -1,17 +1,18 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { Txt } from '@/components/ui/Txt';
 import type { IoniconName } from '@/constants/tags';
 import { Colors, Radius, Space } from '@/theme';
 
-type Kind = 'primary' | 'quiet' | 'outline' | 'light';
+type Kind = 'primary' | 'quiet' | 'outline' | 'light' | 'danger';
 
 const KINDS: Record<Kind, { bg: string; fg: string; border: string }> = {
-  primary: { bg: Colors.aubergine, fg: Colors.onAubergine, border: Colors.aubergine },
-  quiet: { bg: Colors.tileWash, fg: Colors.aubergine, border: Colors.tileWash },
-  outline: { bg: Colors.surface, fg: Colors.aubergine, border: Colors.line },
-  light: { bg: Colors.tile, fg: Colors.ink, border: Colors.tile },
+  primary: { bg: Colors.primary, fg: Colors.onPrimary, border: Colors.primary },
+  quiet: { bg: Colors.tintWash, fg: Colors.primaryText, border: Colors.tintWash },
+  outline: { bg: Colors.surface, fg: Colors.primaryText, border: Colors.line },
+  danger: { bg: Colors.danger, fg: Colors.surface, border: Colors.danger },
+  light: { bg: Colors.tint, fg: Colors.ink, border: Colors.tint },
 };
 
 interface ButtonProps {
@@ -20,18 +21,20 @@ interface ButtonProps {
   kind?: Kind;
   icon?: IoniconName;
   disabled?: boolean;
+  /** Working on it: shows a spinner and ignores taps. */
+  busy?: boolean;
   /** Compact height for use inside rows. Still 44pt to touch. */
   small?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
-export function Button({ label, onPress, kind = 'primary', icon, disabled, small, style }: ButtonProps) {
+export function Button({ label, onPress, kind = 'primary', icon, disabled, busy, small, style }: ButtonProps) {
   const { bg, fg, border } = KINDS[kind];
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled }}
-      disabled={disabled}
+      accessibilityState={{ disabled: !!disabled || !!busy, busy: !!busy }}
+      disabled={disabled || busy}
       onPress={onPress}
       hitSlop={small ? 6 : 0}
       style={({ pressed }) => [
@@ -43,7 +46,8 @@ export function Button({ label, onPress, kind = 'primary', icon, disabled, small
         style,
       ]}
     >
-      {icon ? <Ionicons name={icon} size={small ? 16 : 18} color={fg} /> : null}
+      {busy ? <ActivityIndicator size="small" color={fg} /> : null}
+      {icon && !busy ? <Ionicons name={icon} size={small ? 16 : 18} color={fg} /> : null}
       <Txt variant={small ? 'metaStrong' : 'strong'} numberOfLines={1} style={{ color: fg }}>
         {label}
       </Txt>

@@ -9,7 +9,6 @@ import { Field } from '@/components/ui/Field';
 import { Divider, LinkRow, Screen, Section } from '@/components/ui/Layout';
 import { ScoreTile } from '@/components/ui/ScoreTile';
 import { Txt } from '@/components/ui/Txt';
-import { ME } from '@/data/mock';
 import { flatten } from '@/lib/ranking';
 import type { GuideStop } from '@/lib/types';
 import { useAppStore } from '@/store/AppStore';
@@ -19,8 +18,8 @@ import { Colors, Font, Radius, Space } from '@/theme';
 export default function EditGuideScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string; bathroomId?: string }>();
-  const { guides, bathrooms, bathroom, statsFor, scoreOf, rankingOf, saveGuide, deleteGuide } = useAppStore();
-  const existing = guides.find((g) => g.id === params.id && g.ownerId === ME);
+  const { meId, guides, bathrooms, bathroom, statsFor, scoreOf, rankingOf, saveGuide, deleteGuide } = useAppStore();
+  const existing = guides.find((g) => g.id === params.id && g.ownerId === meId);
   const first = params.bathroomId ? bathroom(params.bathroomId) : undefined;
 
   const [title, setTitle] = useState(existing?.title ?? '');
@@ -40,13 +39,13 @@ export default function EditGuideScreen() {
     .filter((b) => (q ? `${b.venue} ${b.name} ${b.city}`.toLowerCase().includes(q) : !city || b.city === city))
     .sort(
       (a, b) =>
-        (scoreOf(ME, b.id) ?? -1) - (scoreOf(ME, a.id) ?? -1) ||
+        (scoreOf(meId, b.id) ?? -1) - (scoreOf(meId, a.id) ?? -1) ||
         (statsFor(b.id).avgScore ?? -1) - (statsFor(a.id).avgScore ?? -1),
     )
     .slice(0, 12);
 
-  const myPicks = flatten(rankingOf(ME))
-    .filter((id) => city && bathroom(id)?.city === city && (scoreOf(ME, id) ?? 0) >= 5 && !picked.has(id))
+  const myPicks = flatten(rankingOf(meId))
+    .filter((id) => city && bathroom(id)?.city === city && (scoreOf(meId, id) ?? 0) >= 5 && !picked.has(id))
     .slice(0, 5);
 
   const move = (index: number, by: number) =>
@@ -112,8 +111,8 @@ export default function EditGuideScreen() {
                   <Txt variant="strong" style={styles.flex} numberOfLines={1}>
                     {place.venue}
                   </Txt>
-                  {i > 0 ? <IconButton icon="arrow-up" label={`Move ${place.venue} up`} color={Colors.aubergine} onPress={() => move(i, -1)} /> : null}
-                  {i < stops.length - 1 ? <IconButton icon="arrow-down" label={`Move ${place.venue} down`} color={Colors.aubergine} onPress={() => move(i, 1)} /> : null}
+                  {i > 0 ? <IconButton icon="arrow-up" label={`Move ${place.venue} up`} color={Colors.primaryText} onPress={() => move(i, -1)} /> : null}
+                  {i < stops.length - 1 ? <IconButton icon="arrow-down" label={`Move ${place.venue} down`} color={Colors.primaryText} onPress={() => move(i, 1)} /> : null}
                   <IconButton
                     icon="close"
                     label={`Remove ${place.venue}`}
@@ -155,8 +154,8 @@ export default function EditGuideScreen() {
                   }}
                   trailing={
                     <View style={styles.add}>
-                      <ScoreTile score={scoreOf(ME, b.id) ?? statsFor(b.id).avgScore} size={38} />
-                      <Txt variant="metaStrong" tone="aubergine">
+                      <ScoreTile score={scoreOf(meId, b.id) ?? statsFor(b.id).avgScore} size={38} />
+                      <Txt variant="metaStrong" tone="primary">
                         Add
                       </Txt>
                     </View>
