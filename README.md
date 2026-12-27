@@ -1,31 +1,52 @@
-# loo_look
+# The Loo
 
-Beli for Bathrooms — find a good bathroom near you when you need one; rate it in
-under 30 seconds when you're done. Product definition lives in [SCOPE.md](SCOPE.md).
+Beli for bathrooms. Find a good one near you, rank it against every other one
+you've been to, and see where your friends go. Product decisions live in
+[SCOPE.md](SCOPE.md).
 
-## Stack
+## Run it on your phone
 
-Expo (SDK 54) · expo-router · TypeScript · react-native-maps (Apple Maps) ·
-in-memory mock data seeded around UIUC (no backend yet).
-
-## Setup
+You don't need Xcode for this. Install **Expo Go** from the App Store, then:
 
 ```sh
 npm install
-npx expo install --fix   # aligns native package versions with the Expo SDK
-npm run typecheck
-npx expo start           # scan the QR code with Expo Go on your iPhone
+npx expo start
 ```
 
-Dependency versions in `package.json` were pinned by hand (scaffolded offline), so
-run `npx expo install --fix` after the first install — it corrects any version drift
-against the SDK.
+Scan the QR code with your iPhone camera. Your phone and computer need to be on
+the same Wi-Fi.
 
-## Layout
+`npm run web` opens a quick preview in a browser. The map is a stand-in there.
 
-- `app/` — expo-router routes: `(tabs)/index` Nearby map/list, `(tabs)/profile`,
-  `bathroom/[id]` profile page, `rate` quick-rate modal
-- `store/AppStore.tsx` — in-memory store (bathrooms, ratings, aggregation)
-- `constants/tags.ts` — amenity + visit-condition tag taxonomy
-- `data/mock.ts` — placeholder bathrooms/ratings around campus
-- `theme/colors.ts` — iOS dark palette tokens (design pass deferred, see SCOPE.md)
+## Checks
+
+```sh
+npm run typecheck
+npm test
+```
+
+## What's in it
+
+| Area | Where |
+|---|---|
+| Nearby map and list, search, filters | `app/(tabs)/index.tsx` |
+| Rank flow: bucket, head-to-heads, score | `app/rank.tsx`, `lib/ranking.ts` |
+| Friends feed, comments, people, leaderboard | `app/(tabs)/feed.tsx`, `app/activity`, `app/people.tsx`, `app/leaderboard.tsx` |
+| Guides | `app/(tabs)/guides.tsx`, `app/guide` |
+| The Loo Plus and door codes | `app/plus.tsx`, `app/codes.tsx`, `lib/codes.ts`, `lib/billing.ts` |
+| Business promotions | `app/business` |
+| Colors and type | `theme/index.ts` |
+
+## What's still a stand-in
+
+- **No server.** Everything is saved on the phone by `store/AppStore.tsx`. The
+  other people, their rankings, the door codes and the promotions are invented
+  demo data from `data/mock.ts`.
+- **No payments.** `lib/billing.ts` unlocks Plus for free.
+- **Business claims** are approved instantly.
+
+## Notes
+
+Stay on Expo SDK 54 while you test with Expo Go: Expo's docs say newer SDKs
+aren't in the App Store version. See
+[Expo's page on it](https://docs.expo.dev/troubleshooting/expo-go-version-mismatch/).

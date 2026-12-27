@@ -1,0 +1,136 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import type { ReactNode } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+
+import { ScoreTile } from '@/components/ui/ScoreTile';
+import { Txt } from '@/components/ui/Txt';
+import { ACCESS } from '@/constants/places';
+import { plural } from '@/lib/format';
+import { formatDistance } from '@/lib/geo';
+import type { Bathroom } from '@/lib/types';
+import { useAppStore } from '@/store/AppStore';
+import { Colors, Radius, Space } from '@/theme';
+
+interface PlaceRowProps {
+  bathroom: Bathroom;
+  distanceM?: number;
+  /** Overrides the everyone score, e.g. with one person's own. */
+  score?: number | null;
+  /** Position in a ranked list. */
+  rank?: number;
+  note?: string;
+  /** Replaces the usual tap-through to the bathroom. */
+  onPress?: () => void;
+  trailing?: ReactNode;
+}
+
+/** One bathroom in any list. Paid placements always carry their label and offer. */
+export function PlaceRow({ bathroom, distanceM, score, rank, note, onPress, trailing }: PlaceRowProps) {
+  const router = useRouter();
+  const { statsFor } = useAppStore();
+  const stats = statsFor(bathroom.id);
+  const facts = [
+    distanceM == null ? bathroom.city : formatDistance(distanceM),
+    ...(stats.friends.length > 0 ? [`ranked by ${plural(stats.friends.length, 'friend')}`] : []),
+  ];
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress ?? (() => router.push(`/bathroom/${bathroom.id}`))}
+      style={({ pressed }) => [styles.row, pressed && { backgroundColor: Colors.sunken }]}
+    >
+      {rank == null ? null : (
+        <Txt variant="strong" tone="faint" style={styles.rank}>
+          {rank}
+        </Txt>
+      )}
+      <View style={styles.body}>
+        <Txt variant="strong" numberOfLines={1}>
+          {bathroom.venue}
+        </Txt>
+        <Txt variant="meta" tone="soft" numberOfLines={1}>
+          {bathroom.name}
+        </Txt>
+        <View style={styles.facts}>
+          <Ionicons
+            name={ACCESS[bathroom.access].icon}
+            size={14}
+            color={Colors.inkFaint}
+            accessibilityLabel={ACCESS[bathroom.access].label}
+          />
+          <Txt variant="meta" tone="faint" numberOfLines={1} style={styles.flex}>
+            {facts.join(' · ')}
+          </Txt>
+        </View>
+        {note ? (
+          <Txt variant="meta" style={styles.note}>
+            {note}
+          </Txt>
+        ) : null}
+      </View>
+      {trailing ?? <ScoreTile score={score === undefined ? stats.avgScore : score} />}
+    </Pressable>
+  );
+}
+
+/** The paid slot at the top of Nearby. Placement is for sale, the score is not. */
+export function PromotedRow({ bathroom, distanceM }: { bathroom: Bathroom; distanceM?: number }) {
+  const router = useRouter();
+  const { statsFor, promotionFor } = useAppStore();
+  const promotion = promotionFor(bathroom.id);
+  if (!promotion) return null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => router.push(`/bathroom/${bathroom.id}`)}
+      style={({ pressed }) => [styles.promoted, pressed && { opacity: 0.75 }]}
+    >
+      <View style={styles.body}>
+        <Txt variant="metaStrong" tone="onPampas">
+          Promoted{distanceM == null ? '' : ` · ${formatDistance(distanceM)}`}
+        </Txt>
+        <Txt variant="strong" numberOfLines={1}>
+          {bathroom.venue}
+        </Txt>
+        <Txt variant="meta" tone="soft">
+          {promotion.headline}
+        </Txt>
+        <View style={styles.facts}>
+          <Ionicons name="pricetag" size={14} color={Colors.onPampas} />
+          <Txt variant="metaStrong" tone="onPampas" style={styles.flex}>
+            {promotion.offer}
+          </Txt>
+        </View>
+      </View>
+      <ScoreTile score={statsFor(bathroom.id).avgScore} />
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Space.md,
+    paddingHorizontal: Space.lg,
+    paddingVertical: Space.md,
+  },
+  rank: { width: 24, fontVariant: ['tabular-nums'] },
+  body: { flex: 1, gap: 1 },
+  facts: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3 },
+  note: { marginTop: 4 },
+  promoted: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Space.md,
+    margin: Space.md,
+    marginBottom: Space.xs,
+    padding: Space.md,
+    borderRadius: Radius.lg,
+    backgroundColor: Colors.pampasWash,
+    borderWidth: 1,
+    borderColor: Colors.pampas,
+  },
+});

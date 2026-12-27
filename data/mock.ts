@@ -1,223 +1,215 @@
-import type { Bathroom, Rating, User } from '@/lib/types';
+import type {
+  Bathroom,
+  Comment,
+  DoorCode,
+  Guide,
+  Promotion,
+  Ranking,
+  Rating,
+  User,
+} from '@/lib/types';
 
-// Placeholder data seeded around the UIUC campus so the map is useful on first
-// launch. Replaced by Refuge Restrooms / OSM import + real backend later (SCOPE.md).
+// Demo data so every screen has something in it before there is a backend.
+// People, ratings, promotions and door codes are all invented. Codes and
+// promotions sit only on made-up venues, never on a real business.
 
-export const CURRENT_USER_ID = 'u-you';
+export const ME = 'u-you';
 
-export const MOCK_USERS: User[] = [
-  { id: 'u-you', name: 'You' },
-  { id: 'u-alex', name: 'Alex' },
-  { id: 'u-priya', name: 'Priya' },
-  { id: 'u-jordan', name: 'Jordan' },
+const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+
+export const seedUsers = (): User[] => [
+  { id: ME, name: 'You', handle: 'you', city: 'Champaign' },
+  { id: 'u-alex', name: 'Alex Moreno', handle: 'alexm', city: 'Champaign', bio: 'Will walk four blocks for a good hand dryer.' },
+  { id: 'u-priya', name: 'Priya Raman', handle: 'priyar', city: 'Champaign', bio: 'Engineering campus correspondent.' },
+  { id: 'u-jordan', name: 'Jordan Ellis', handle: 'jellis', city: 'Chicago', bio: 'Theaters, hotels, anywhere with marble.' },
+  { id: 'u-sam', name: 'Sam Okafor', handle: 'samo', city: 'New York', bio: 'Two kids. I know every changing table in Midtown.' },
+  { id: 'u-mei', name: 'Mei Tanaka', handle: 'meit', city: 'San Francisco', bio: 'Bidet or bust.' },
+  { id: 'u-theo', name: 'Theo Lindqvist', handle: 'theol', city: 'Chicago' },
 ];
 
-export const MOCK_BATHROOMS: Bathroom[] = [
+type BathroomSeed = Omit<Bathroom, 'createdAt' | 'createdBy'>;
+
+const BATHROOMS: BathroomSeed[] = [
+  // Champaign
+  { id: 'b-grainger', venue: 'Grainger Engineering Library', name: 'Basement, quiet floor', placeType: 'library', city: 'Champaign', lat: 40.11247, lng: -88.2268, access: 'public', directionsNote: 'Down both flights, left past the group study rooms.' },
+  { id: 'b-union', venue: 'Illini Union', name: '1st floor, north wing', placeType: 'campus', city: 'Champaign', lat: 40.10925, lng: -88.22717, access: 'public', directionsNote: 'Past the info desk, near the stairs down to the bowling alley.' },
+  { id: 'b-eceb', venue: 'ECE Building', name: '2nd floor', placeType: 'campus', city: 'Champaign', lat: 40.11497, lng: -88.22808, access: 'public' },
+  { id: 'b-krannert', venue: 'Krannert Center', name: 'Lobby level', placeType: 'venue', city: 'Champaign', lat: 40.10797, lng: -88.22405, access: 'public', directionsNote: 'Behind the ticket office, by the coat check.' },
+  { id: 'b-starbucks', venue: 'Starbucks, Green St', name: 'Back hallway', placeType: 'cafe', city: 'Champaign', lat: 40.11015, lng: -88.23138, access: 'code', accessNote: 'Code is printed on your receipt.' },
+  { id: 'b-target', venue: 'Target, Campustown', name: '1st floor, by the pharmacy', placeType: 'shop', city: 'Champaign', lat: 40.11017, lng: -88.23811, access: 'public' },
+  { id: 'b-arc', venue: 'ARC', name: 'Main level locker rooms', placeType: 'campus', city: 'Champaign', lat: 40.10108, lng: -88.23612, access: 'customers', accessNote: 'i-card tap at the entrance.' },
+  { id: 'b-foellinger', venue: 'Foellinger Auditorium', name: 'Ground floor', placeType: 'campus', city: 'Champaign', lat: 40.10585, lng: -88.22723, access: 'public', directionsNote: 'Side entrance, down the ramp.' },
+  { id: 'b-prairie', venue: 'Prairie Pump & Go', name: 'Inside, past the coolers', placeType: 'gas', city: 'Champaign', lat: 40.11635, lng: -88.23405, access: 'public', directionsNote: 'Straight back from the front door.' },
+  { id: 'b-secondcup', venue: 'Second Cup Diner', name: 'Down the back stairs', placeType: 'restaurant', city: 'Champaign', lat: 40.11302, lng: -88.23312, access: 'code', accessNote: 'Keypad on the door.' },
+  { id: 'b-kernel', venue: 'Kernel Coffee', name: 'Single room by the bar', placeType: 'cafe', city: 'Champaign', lat: 40.10672, lng: -88.23188, access: 'code', accessNote: 'Keypad on the door.' },
+  // Chicago
+  { id: 'b-culturalcenter', venue: 'Chicago Cultural Center', name: '1st floor, Randolph side', placeType: 'venue', city: 'Chicago', lat: 41.8838, lng: -87.6249, access: 'public' },
+  { id: 'b-washington', venue: 'Harold Washington Library', name: '3rd floor', placeType: 'library', city: 'Chicago', lat: 41.8763, lng: -87.6282, access: 'public', directionsNote: 'Take the escalator, then right at the top.' },
+  { id: 'b-unionstation', venue: 'Union Station', name: 'Off the Great Hall', placeType: 'transit', city: 'Chicago', lat: 41.8787, lng: -87.6403, access: 'public' },
+  { id: 'b-juniper', venue: 'Juniper Hotel', name: 'Lobby, behind the bar', placeType: 'hotel', city: 'Chicago', lat: 41.8892, lng: -87.6291, access: 'public', directionsNote: 'Walk in like you have a reservation.' },
+  { id: 'b-lakeline', venue: 'Lakeline Fuel', name: 'Side door', placeType: 'gas', city: 'Chicago', lat: 41.8712, lng: -87.6251, access: 'code', accessNote: 'Keypad on the outside door.' },
+  // New York
+  { id: 'b-bryant', venue: 'Bryant Park', name: '42nd St entrance', placeType: 'park', city: 'New York', lat: 40.7541, lng: -73.9831, access: 'public' },
+  { id: 'b-nypl', venue: 'New York Public Library', name: 'Ground floor', placeType: 'library', city: 'New York', lat: 40.7532, lng: -73.9822, access: 'public' },
+  { id: 'b-grandcentral', venue: 'Grand Central Terminal', name: 'Dining concourse', placeType: 'transit', city: 'New York', lat: 40.7527, lng: -73.9772, access: 'public' },
+  { id: 'b-corner', venue: 'Corner Press Cafe', name: 'End of the hall', placeType: 'cafe', city: 'New York', lat: 40.7499, lng: -73.9876, access: 'code', accessNote: 'Keypad on the door.' },
+  // San Francisco
+  { id: 'b-ferry', venue: 'Ferry Building', name: 'North end, 1st floor', placeType: 'transit', city: 'San Francisco', lat: 37.7955, lng: -122.3937, access: 'public' },
+  { id: 'b-sfmain', venue: 'SF Main Library', name: '5th floor', placeType: 'library', city: 'San Francisco', lat: 37.779, lng: -122.4158, access: 'public', directionsNote: 'Upper floors are quieter than the lobby.' },
+  { id: 'b-fogline', venue: 'Fogline Coffee', name: 'Through the patio', placeType: 'cafe', city: 'San Francisco', lat: 37.7871, lng: -122.4021, access: 'code', accessNote: 'Keypad on the door.' },
+];
+
+export const seedBathrooms = (): Bathroom[] =>
+  BATHROOMS.map((b, i) => ({ ...b, createdBy: 'u-alex', createdAt: daysAgo(240 - i) }));
+
+/** Ordered best to worst within each bucket. Every id here has a rating below. */
+export const seedRankings = (): Record<string, Ranking> => ({
+  [ME]: { liked: ['b-grainger', 'b-krannert', 'b-washington'], fine: ['b-arc', 'b-union'], disliked: ['b-starbucks'] },
+  'u-alex': { liked: ['b-krannert', 'b-prairie', 'b-union'], fine: ['b-secondcup', 'b-starbucks'], disliked: ['b-foellinger'] },
+  'u-priya': { liked: ['b-eceb', 'b-grainger', 'b-kernel', 'b-krannert'], fine: ['b-target', 'b-union'], disliked: [] },
+  'u-jordan': { liked: ['b-juniper', 'b-krannert', 'b-culturalcenter', 'b-washington'], fine: ['b-union', 'b-arc'], disliked: ['b-lakeline', 'b-unionstation'] },
+  'u-sam': { liked: ['b-bryant', 'b-nypl'], fine: ['b-corner'], disliked: ['b-grandcentral'] },
+  'u-mei': { liked: ['b-fogline', 'b-sfmain'], fine: ['b-ferry'], disliked: [] },
+  'u-theo': { liked: ['b-culturalcenter', 'b-juniper'], fine: ['b-washington', 'b-lakeline'], disliked: ['b-unionstation'] },
+});
+
+type RatingSeed = [
+  bathroomId: string,
+  userId: string,
+  daysAgo: number,
+  amenities: string[],
+  conditions: string[],
+  caption?: string,
+  withUserIds?: string[],
+];
+
+const RATINGS: RatingSeed[] = [
+  ['b-prairie', 'u-alex', 0.1, ['paper-towels', 'changing-table', 'accessible'], ['spotless', 'stocked'], 'A gas station bathroom with fresh flowers. I bought a coffee out of respect.'],
+  ['b-kernel', 'u-priya', 0.6, ['single-occupancy', 'gender-neutral', 'plush-tp'], ['smells-great', 'no-line'], 'Good soap. Suspiciously good soap.'],
+  ['b-juniper', 'u-jordan', 1.2, ['plush-tp', 'single-occupancy', 'accessible'], ['spotless', 'smells-great'], 'Rolled cloth towels. Nobody asked if I was a guest.', ['u-theo']],
+  ['b-secondcup', 'u-alex', 2, ['hand-dryer'], ['stocked'], 'Steep stairs, decent payoff.'],
+  ['b-bryant', 'u-sam', 2.4, ['changing-table', 'accessible', 'paper-towels'], ['spotless', 'long-line'], 'There is an attendant and classical music. The line moves fast.'],
+  ['b-krannert', ME, 3, ['plush-tp', 'accessible'], ['spotless'], 'Go at intermission minus five.'],
+  ['b-fogline', 'u-mei', 3.5, ['bidet', 'single-occupancy', 'gender-neutral'], ['spotless'], 'Heated seat. Heated. Seat.'],
+  ['b-culturalcenter', 'u-theo', 4, ['accessible', 'paper-towels'], ['no-line'], 'See the Tiffany dome after.'],
+  ['b-eceb', 'u-priya', 5, ['gender-neutral', 'paper-towels'], ['spotless', 'no-line'], 'New building perks. Motion-sensor everything.'],
+  ['b-union', 'u-alex', 6, ['accessible', 'hand-dryer', 'changing-table'], ['stocked'], 'Reliable but busy between classes.'],
+  ['b-culturalcenter', 'u-jordan', 7, ['accessible', 'paper-towels'], ['stocked']],
+  ['b-grainger', 'u-priya', 8, ['plush-tp', 'paper-towels'], ['spotless', 'stocked'], 'The hidden gem of engineering campus.'],
+  ['b-washington', 'u-theo', 9, ['accessible', 'hand-dryer'], ['no-line']],
+  ['b-washington', ME, 10, ['accessible', 'hand-dryer'], ['no-line', 'stocked'], 'Third floor is empty before noon.'],
+  ['b-krannert', 'u-jordan', 12, ['plush-tp', 'single-occupancy', 'accessible'], ['spotless', 'smells-great'], 'Marble sinks. Applause outside, applause inside.'],
+  ['b-lakeline', 'u-jordan', 13, [], ['messy', 'broken-lock'], 'Hold the door with your foot.'],
+  ['b-nypl', 'u-sam', 14, ['accessible', 'changing-table'], ['stocked']],
+  ['b-grainger', ME, 15, ['plush-tp', 'paper-towels', 'accessible'], ['spotless', 'no-line'], 'Silent, spotless, empty during lecture hours.'],
+  ['b-target', 'u-priya', 16, ['changing-table', 'accessible', 'hand-dryer'], ['stocked'], 'Standard Target. You know exactly what you are getting.'],
+  ['b-juniper', 'u-theo', 17, ['plush-tp', 'single-occupancy'], ['spotless']],
+  ['b-arc', ME, 18, ['accessible', 'hand-dryer', 'gender-neutral'], ['stocked', 'no-line'], 'Post-workout essential.'],
+  ['b-foellinger', 'u-alex', 19, [], ['long-line', 'out-of-tp'], 'Century-old building, century-old plumbing.'],
+  ['b-union', ME, 20, ['accessible', 'hand-dryer'], ['long-line']],
+  ['b-starbucks', ME, 21, ['single-occupancy'], ['messy', 'long-line'], 'Fine in a pinch if you already bought a drink.'],
+  ['b-krannert', 'u-alex', 22, ['plush-tp', 'accessible'], ['spotless']],
+  ['b-starbucks', 'u-alex', 23, ['single-occupancy'], ['out-of-tp']],
+  ['b-corner', 'u-sam', 24, ['single-occupancy'], ['stocked']],
+  ['b-sfmain', 'u-mei', 25, ['accessible', 'paper-towels'], ['no-line']],
+  ['b-ferry', 'u-mei', 26, ['accessible', 'changing-table'], ['long-line']],
+  ['b-krannert', 'u-priya', 27, ['plush-tp', 'accessible'], ['stocked']],
+  ['b-union', 'u-priya', 28, ['accessible', 'hand-dryer'], ['long-line']],
+  ['b-union', 'u-jordan', 29, ['accessible', 'hand-dryer'], ['long-line']],
+  ['b-arc', 'u-jordan', 30, ['hand-dryer'], ['messy'], 'Depends on the hour. Avoid 5 to 7pm.'],
+  ['b-washington', 'u-jordan', 31, ['accessible'], ['stocked']],
+  ['b-unionstation', 'u-jordan', 32, ['accessible'], ['long-line', 'smelly']],
+  ['b-unionstation', 'u-theo', 33, ['accessible'], ['long-line']],
+  ['b-lakeline', 'u-theo', 34, [], ['stocked']],
+  ['b-grandcentral', 'u-sam', 35, ['accessible'], ['long-line', 'smelly'], 'Only if you truly cannot make it to the library.'],
+];
+
+export const seedRatings = (): Rating[] =>
+  RATINGS.map(([bathroomId, userId, days, amenities, conditions, caption, withUserIds]) => ({
+    id: `r-${bathroomId}-${userId}`,
+    bathroomId,
+    userId,
+    amenities,
+    conditions,
+    caption,
+    withUserIds,
+    createdAt: daysAgo(days),
+  }));
+
+export const seedFollows = (): Record<string, string[]> => ({
+  [ME]: ['u-alex', 'u-priya', 'u-jordan'],
+  'u-alex': [ME, 'u-priya'],
+  'u-priya': [ME, 'u-alex', 'u-mei'],
+  'u-jordan': ['u-theo', 'u-alex'],
+  'u-sam': [ME, 'u-jordan'],
+  'u-mei': ['u-priya', 'u-sam'],
+  'u-theo': ['u-jordan'],
+});
+
+export const seedLikes = (): Record<string, string[]> => ({
+  'r-b-prairie-u-alex': ['u-priya', 'u-jordan', 'u-mei'],
+  'r-b-juniper-u-jordan': ['u-theo', 'u-alex'],
+  'r-b-kernel-u-priya': ['u-alex'],
+  [`r-b-krannert-${ME}`]: ['u-jordan', 'u-priya'],
+});
+
+export const seedComments = (): Comment[] => [
+  { id: 'c-1', ratingId: 'r-b-prairie-u-alex', userId: 'u-priya', text: 'Real flowers or fake flowers?', createdAt: daysAgo(0.08) },
+  { id: 'c-2', ratingId: 'r-b-prairie-u-alex', userId: 'u-alex', text: 'Real. I checked.', createdAt: daysAgo(0.05) },
+  { id: 'c-3', ratingId: 'r-b-juniper-u-jordan', userId: 'u-alex', text: 'Adding this to my Chicago list.', createdAt: daysAgo(1) },
+];
+
+export const seedGuides = (): Guide[] => [
   {
-    id: 'b-union-1n',
-    name: '1st Floor — North Wing',
-    venue: 'Illini Union',
-    lat: 40.10925,
-    lng: -88.22717,
-    access: 'public',
-    directionsNote: 'Past the info desk, near the stairs down to the bowling alley.',
-    createdBy: 'u-alex',
-    createdAt: '2026-05-02T15:20:00Z',
+    id: 'g-campus', ownerId: 'u-priya', title: 'Between classes', area: 'Champaign',
+    description: 'All within a ten minute walk of the quad, ordered by how likely you are to get in without waiting.',
+    stops: [
+      { bathroomId: 'b-eceb', note: 'North end of campus. Always empty after 4.' },
+      { bathroomId: 'b-grainger', note: 'Two floors down, worth the stairs.' },
+      { bathroomId: 'b-krannert' },
+      { bathroomId: 'b-union', note: 'Backup only at noon.' },
+    ],
+    createdAt: daysAgo(5),
   },
   {
-    id: 'b-grainger-base',
-    name: 'Basement — Quiet Floor',
-    venue: 'Grainger Engineering Library',
-    lat: 40.11247,
-    lng: -88.2268,
-    access: 'public',
-    directionsNote: 'Down both flights, left past the group study rooms.',
-    createdBy: 'u-you',
-    createdAt: '2026-05-02T18:05:00Z',
+    id: 'g-loop', ownerId: 'u-jordan', title: 'The Loop, in comfort', area: 'Chicago',
+    description: 'For visitors, matinee crowds, and anyone who just got off a train.',
+    stops: [
+      { bathroomId: 'b-juniper', note: 'Lobby is open to anyone. Act natural.' },
+      { bathroomId: 'b-culturalcenter' },
+      { bathroomId: 'b-washington', note: 'Third floor, not the first.' },
+    ],
+    createdAt: daysAgo(11),
   },
   {
-    id: 'b-eceb-2',
-    name: '2nd Floor',
-    venue: 'ECE Building',
-    lat: 40.11497,
-    lng: -88.22808,
-    access: 'public',
-    createdBy: 'u-priya',
-    createdAt: '2026-05-10T21:40:00Z',
+    id: 'g-midtown', ownerId: 'u-sam', title: 'Midtown with a stroller', area: 'New York',
+    description: 'Every stop has a changing table or enough room to manage without one.',
+    stops: [{ bathroomId: 'b-bryant', note: 'Best public bathroom in the city.' }, { bathroomId: 'b-nypl' }],
+    createdAt: daysAgo(13),
   },
   {
-    id: 'b-krannert-lobby',
-    name: 'Lobby Level',
-    venue: 'Krannert Center',
-    lat: 40.10797,
-    lng: -88.22405,
-    access: 'public',
-    directionsNote: 'Behind the ticket office, by the coat check.',
-    createdBy: 'u-jordan',
-    createdAt: '2026-05-18T02:10:00Z',
-  },
-  {
-    id: 'b-starbucks-green',
-    name: 'Back Hallway',
-    venue: 'Starbucks — Green St',
-    lat: 40.11015,
-    lng: -88.23138,
-    access: 'code',
-    accessNote: 'Code printed on your receipt.',
-    createdBy: 'u-alex',
-    createdAt: '2026-05-25T16:55:00Z',
-  },
-  {
-    id: 'b-target-campustown',
-    name: '1st Floor — by Pharmacy',
-    venue: 'Target — Campustown',
-    lat: 40.11017,
-    lng: -88.23811,
-    access: 'public',
-    createdBy: 'u-priya',
-    createdAt: '2026-06-03T19:30:00Z',
-  },
-  {
-    id: 'b-arc-main',
-    name: 'Main Level — Locker Rooms',
-    venue: 'ARC',
-    lat: 40.10108,
-    lng: -88.23612,
-    access: 'customers',
-    accessNote: 'i-card tap required at the entrance.',
-    createdBy: 'u-you',
-    createdAt: '2026-06-11T13:15:00Z',
-  },
-  {
-    id: 'b-foellinger-ground',
-    name: 'Ground Floor',
-    venue: 'Foellinger Auditorium',
-    lat: 40.10585,
-    lng: -88.22723,
-    access: 'public',
-    directionsNote: 'Side entrance, down the ramp.',
-    createdBy: 'u-jordan',
-    createdAt: '2026-06-20T17:45:00Z',
+    id: 'g-sf', ownerId: 'u-mei', title: 'Downtown SF, no purchase needed', area: 'San Francisco',
+    stops: [{ bathroomId: 'b-sfmain' }, { bathroomId: 'b-ferry', note: 'Skip it on market Saturdays.' }],
+    createdAt: daysAgo(20),
   },
 ];
 
-export const MOCK_RATINGS: Rating[] = [
-  {
-    id: 'r1',
-    bathroomId: 'b-grainger-base',
-    userId: 'u-you',
-    score: 9.2,
-    amenities: ['plush-tp', 'paper-towels', 'accessible'],
-    conditions: ['spotless', 'no-line'],
-    caption: 'Basement Grainger never misses. Silent, spotless, empty during lecture hours.',
-    createdAt: '2026-06-28T14:12:00Z',
-  },
-  {
-    id: 'r2',
-    bathroomId: 'b-grainger-base',
-    userId: 'u-priya',
-    score: 8.8,
-    amenities: ['plush-tp', 'paper-towels'],
-    conditions: ['spotless', 'stocked'],
-    caption: 'The hidden gem of engineering campus.',
-    createdAt: '2026-07-01T20:30:00Z',
-  },
-  {
-    id: 'r3',
-    bathroomId: 'b-union-1n',
-    userId: 'u-alex',
-    score: 7.4,
-    amenities: ['accessible', 'hand-dryer', 'changing-table'],
-    conditions: ['stocked'],
-    caption: 'Reliable but busy between classes.',
-    createdAt: '2026-06-15T18:00:00Z',
-  },
-  {
-    id: 'r4',
-    bathroomId: 'b-union-1n',
-    userId: 'u-jordan',
-    score: 6.8,
-    amenities: ['accessible', 'hand-dryer'],
-    conditions: ['long-line'],
-    createdAt: '2026-06-30T17:05:00Z',
-  },
-  {
-    id: 'r5',
-    bathroomId: 'b-eceb-2',
-    userId: 'u-priya',
-    score: 8.1,
-    amenities: ['gender-neutral', 'paper-towels'],
-    conditions: ['spotless', 'no-line'],
-    caption: 'New building perks. Motion-sensor everything.',
-    createdAt: '2026-06-22T22:18:00Z',
-  },
-  {
-    id: 'r6',
-    bathroomId: 'b-krannert-lobby',
-    userId: 'u-jordan',
-    score: 8.9,
-    amenities: ['plush-tp', 'single-occupancy', 'accessible'],
-    conditions: ['spotless', 'smells-great'],
-    caption: 'Fancy theater bathroom energy. Marble sinks.',
-    createdAt: '2026-06-08T01:22:00Z',
-  },
-  {
-    id: 'r7',
-    bathroomId: 'b-starbucks-green',
-    userId: 'u-you',
-    score: 6.5,
-    amenities: ['single-occupancy'],
-    conditions: ['messy', 'long-line'],
-    caption: 'Fine in a pinch if you already bought a drink.',
-    createdAt: '2026-07-03T16:40:00Z',
-  },
-  {
-    id: 'r8',
-    bathroomId: 'b-starbucks-green',
-    userId: 'u-alex',
-    score: 5.9,
-    amenities: ['single-occupancy'],
-    conditions: ['out-of-tp'],
-    createdAt: '2026-06-27T15:10:00Z',
-  },
-  {
-    id: 'r9',
-    bathroomId: 'b-target-campustown',
-    userId: 'u-priya',
-    score: 7.0,
-    amenities: ['changing-table', 'accessible', 'hand-dryer'],
-    conditions: ['stocked'],
-    caption: 'Standard Target. You know exactly what you are getting.',
-    createdAt: '2026-06-19T19:55:00Z',
-  },
-  {
-    id: 'r10',
-    bathroomId: 'b-arc-main',
-    userId: 'u-you',
-    score: 7.8,
-    amenities: ['accessible', 'hand-dryer', 'gender-neutral'],
-    conditions: ['stocked', 'no-line'],
-    caption: 'Post-workout essential. Showers adjacent.',
-    createdAt: '2026-06-25T12:05:00Z',
-  },
-  {
-    id: 'r11',
-    bathroomId: 'b-arc-main',
-    userId: 'u-jordan',
-    score: 6.2,
-    amenities: ['hand-dryer'],
-    conditions: ['messy'],
-    caption: 'Depends heavily on the hour. Avoid 5-7pm.',
-    createdAt: '2026-07-02T23:45:00Z',
-  },
-  {
-    id: 'r12',
-    bathroomId: 'b-foellinger-ground',
-    userId: 'u-alex',
-    score: 4.6,
-    amenities: [],
-    conditions: ['long-line', 'out-of-tp'],
-    caption: 'Century-old building, century-old plumbing.',
-    createdAt: '2026-06-29T18:25:00Z',
-  },
+export const seedCodes = (): DoorCode[] => [
+  { id: 'k-secondcup', bathroomId: 'b-secondcup', code: '2413', submittedBy: 'u-alex', createdAt: daysAgo(20), votes: [
+    { userId: 'u-priya', worked: true, at: daysAgo(6) }, { userId: 'u-alex', worked: true, at: daysAgo(2) } ] },
+  { id: 'k-kernel', bathroomId: 'b-kernel', code: '7070#', submittedBy: 'u-priya', createdAt: daysAgo(9), votes: [
+    { userId: 'u-priya', worked: true, at: daysAgo(0.6) } ] },
+  { id: 'k-lakeline', bathroomId: 'b-lakeline', code: '1899', submittedBy: 'u-theo', createdAt: daysAgo(60), votes: [
+    { userId: 'u-theo', worked: true, at: daysAgo(34) }, { userId: 'u-jordan', worked: false, at: daysAgo(13) }, { userId: 'u-mei', worked: false, at: daysAgo(10) } ] },
+  { id: 'k-corner', bathroomId: 'b-corner', code: '5512', submittedBy: 'u-sam', createdAt: daysAgo(24), votes: [
+    { userId: 'u-sam', worked: true, at: daysAgo(4) } ] },
+  { id: 'k-fogline', bathroomId: 'b-fogline', code: '0415', submittedBy: 'u-mei', createdAt: daysAgo(12), votes: [
+    { userId: 'u-mei', worked: true, at: daysAgo(3) } ] },
+];
+
+export const seedPromotions = (): Promotion[] => [
+  { id: 'p-prairie', bathroomId: 'b-prairie', headline: 'Cleaned every hour, on the hour', offer: '$1 off any coffee', createdBy: 'u-business-demo',
+    startsAt: daysAgo(4), endsAt: daysAgo(-26), views: 0, directions: 0, offersShown: 0 },
+  { id: 'p-juniper', bathroomId: 'b-juniper', headline: 'Stop in, then stay for a drink', offer: 'Free snack at the lobby bar', createdBy: 'u-business-demo',
+    startsAt: daysAgo(2), endsAt: daysAgo(-12), views: 0, directions: 0, offersShown: 0 },
 ];

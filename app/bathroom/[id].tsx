@@ -1,169 +1,226 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, useLocalSearchParams } from 'expo-router';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect } from 'react';
+import { Linking, Platform, Share, StyleSheet, View } from 'react-native';
 
-import { Chip } from '@/components/Chip';
-import { ScoreBadge } from '@/components/ScoreBadge';
-import { AccessCard } from '@/components/bathroom/AccessCard';
-import { ActionButtons } from '@/components/bathroom/ActionButtons';
-import { RatingRow } from '@/components/bathroom/RatingRow';
-import { amenityById, type AmenityTag } from '@/constants/tags';
+import { ActivityCard } from '@/components/people/ActivityCard';
+import { CodeCard } from '@/components/place/CodeCard';
+import { OfferCard } from '@/components/place/OfferCard';
+import { GuideCard } from '@/components/guide/GuideCard';
+import { Button, IconButton } from '@/components/ui/Button';
+import { Chip } from '@/components/ui/Chip';
+import { Divider, EmptyState, LinkRow, Screen, Section } from '@/components/ui/Layout';
+import { ScoreTile } from '@/components/ui/ScoreTile';
+import { Txt } from '@/components/ui/Txt';
+import { ACCESS, PLACE_TYPES } from '@/constants/places';
+import { amenityById, type IoniconName } from '@/constants/tags';
+import { ME } from '@/data/mock';
+import { formatScore, plural } from '@/lib/format';
 import { useAppStore } from '@/store/AppStore';
-import { Colors, Spacing } from '@/theme/colors';
+import { Colors, Radius, Space } from '@/theme';
 
-/** Bathroom profile — the read path. "Is this worth walking to?" in one glance. */
+/** Everything about one bathroom. Can I get in, is it any good, how do I get there. */
 export default function BathroomScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { bathrooms, users, ratingsFor, statsFor } = useAppStore();
-  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const store = useAppStore();
+  const { wantToGo, managedIds, guides, countPromotion } = store;
+  const bathroom = store.bathroom(id);
+  const promotion = store.promotionFor(id);
+  const promotionId = promotion?.id;
 
-  const bathroom = bathrooms.find((b) => b.id === id);
+  useEffect(() => {
+    if (promotionId) countPromotion(promotionId, 'views');
+  }, [promotionId, countPromotion]);
 
   if (!bathroom) {
     return (
-      <>
-        <Stack.Screen options={{ title: 'Not Found' }} />
-        <View style={styles.notFound}>
-          <Ionicons name="help-circle-outline" size={48} color={Colors.labelTertiary} />
-          <Text style={styles.notFoundTitle}>Bathroom not found</Text>
-          <Text style={styles.notFoundText}>
-            It may have been removed. Head back and pick another one nearby.
-          </Text>
-        </View>
-      </>
+      <Screen>
+        <EmptyState title="Bathroom not found" body="It may have been removed. Go back and pick another one." />
+      </Screen>
     );
   }
 
-  const stats = statsFor(bathroom.id);
-  const ratings = ratingsFor(bathroom.id);
-  const amenities = stats.amenities
-    .map((amenityId) => amenityById.get(amenityId))
-    .filter((tag): tag is AmenityTag => tag != null);
+  const stats = store.statsFor(id);
+  const ratings = store.ratingsFor(id);
+  const friendRatings = ratings.filter((r) => r.userId === ME || store.isFollowing(r.userId));
+  const otherRatings = ratings.filter((r) => !friendRatings.includes(r));
+  const inGuides = guides.filter((g) => g.stops.some((s) => s.bathroomId === id));
+  const saved = wantToGo.includes(id);
+  const managed = managedIds.includes(id);
+
+  const openDirections = () => {
+    if (promotion) countPromotion(promotion.id, 'directions');
+    const place = `${bathroom.lat},${bathroom.lng}`;
+    Linking.openURL(
+      Platform.OS === 'ios'
+        ? `https://maps.apple.com/?daddr=${place}`
+        : `https://www.google.com/maps/dir/?api=1&destination=${place}`,
+    ).catch(() => {});
+  };
+
+  const share = () => {
+    const score = stats.avgScore == null ? '' : ` It scores ${formatScore(stats.avgScore)} on The Loo.`;
+    Share.share({ message: `${bathroom.venue}, ${bathroom.name}, ${bathroom.city}.${score}` }).catch(() => {});
+  };
 
   return (
     <>
-      <Stack.Screen options={{ title: bathroom.venue }} />
-      <ScrollView
-        style={styles.screen}
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + Spacing.xl }]}
-      >
-        <View style={styles.hero}>
-          <ScoreBadge score={stats.avgScore} size={64} />
-          <View style={styles.heroText}>
-            <Text style={styles.title}>{bathroom.name}</Text>
-            <Text style={styles.venue}>{bathroom.venue}</Text>
-            <Text style={styles.ratingCount}>
-              {stats.ratingCount === 1 ? '1 rating' : `${stats.ratingCount} ratings`}
-            </Text>
-          </View>
+      <Stack.Screen
+        options={{
+          title: PLACE_TYPES[bathroom.placeType].label,
+          headerRight: () => (
+            <View style={styles.headerRight}>
+              <IconButton icon="share-outline" label="Share" color={Colors.aubergine} onPress={share} />
+              <IconButton
+                icon={saved ? 'bookmark' : 'bookmark-outline'}
+                label={saved ? 'Remove from want to go' : 'Save to want to go'}
+                selected={saved}
+                color={Colors.aubergine}
+                onPress={() => store.toggleWantToGo(id)}
+              />
+            </View>
+          ),
+        }}
+      />
+      <Screen>
+        <View style={styles.title}>
+          <Txt variant="display">{bathroom.venue}</Txt>
+          <Txt tone="soft">
+            {bathroom.name}, {bathroom.city}
+          </Txt>
         </View>
 
-        <AccessCard bathroom={bathroom} />
+        <View style={styles.scores}>
+          <ScoreColumn label="Everyone" detail={plural(stats.ratingCount, 'ranking')} score={stats.avgScore} />
+          <ScoreColumn
+            label="Friends"
+            detail={stats.friends.length ? stats.friends.map((f) => f.user.name.split(' ')[0]).join(', ') : 'None yet'}
+            score={stats.friendScore}
+          />
+          <ScoreColumn label="You" detail={stats.myScore == null ? 'Not ranked' : 'Your score'} score={stats.myScore} />
+        </View>
 
-        <ActionButtons bathroom={bathroom} />
+        <View style={styles.actions}>
+          <Button label="Directions" icon="navigate" onPress={openDirections} style={styles.flex} />
+          <Button
+            kind="outline"
+            label={stats.myScore == null ? 'Rank it' : 'Rank again'}
+            icon="swap-vertical"
+            onPress={() => router.push({ pathname: '/rank', params: { bathroomId: id } })}
+            style={styles.flex}
+          />
+        </View>
 
-        {amenities.length > 0 ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionHeader}>Amenities</Text>
-            <View style={styles.chipWrap}>
-              {amenities.map((tag) => (
-                <Chip key={tag.id} label={tag.label} icon={tag.icon} />
-              ))}
-            </View>
+        {promotion ? <OfferCard promotion={promotion} /> : null}
+
+        <Section title="Getting in">
+          <View style={styles.facts}>
+            <Fact icon={ACCESS[bathroom.access].icon} text={ACCESS[bathroom.access].label} />
+            {bathroom.accessNote ? <Fact icon="information-circle-outline" text={bathroom.accessNote} /> : null}
+            {bathroom.directionsNote ? <Fact icon="footsteps-outline" text={bathroom.directionsNote} /> : null}
           </View>
+          {bathroom.access === 'code' ? <CodeCard bathroom={bathroom} /> : null}
+        </Section>
+
+        {stats.amenities.length ? (
+          <Section title="What it has">
+            <View style={styles.chips}>
+              {stats.amenities.flatMap((amenityId) => {
+                const tag = amenityById.get(amenityId);
+                return tag ? [<Chip key={tag.id} label={tag.label} icon={tag.icon} />] : [];
+              })}
+            </View>
+          </Section>
         ) : null}
 
-        <View style={styles.section}>
-          <Text style={styles.sectionHeader}>Ratings</Text>
-          {ratings.length === 0 ? (
-            <Text style={styles.emptyText}>No ratings yet — be the first.</Text>
+        {ratings.length === 0 ? (
+          <EmptyState title="Nobody has ranked this one" body="Go first and set the bar." />
+        ) : null}
+        <Ratings title="From you and friends" ratings={friendRatings} />
+        <Ratings title={friendRatings.length ? 'From everyone else' : 'From everyone'} ratings={otherRatings} />
+
+        <Section title="Guides" action={{ label: 'Add to a guide', onPress: () => router.push({ pathname: '/guide/add', params: { bathroomId: id } }) }}>
+          {inGuides.length ? (
+            <View style={styles.bleed}>
+              {inGuides.map((g) => (
+                <GuideCard key={g.id} guide={g} />
+              ))}
+            </View>
           ) : (
-            ratings.map((rating, index) => (
-              <View key={rating.id}>
-                {index > 0 ? <View style={styles.separator} /> : null}
-                <RatingRow
-                  rating={rating}
-                  userName={users[rating.userId]?.name ?? 'Someone'}
-                />
-              </View>
-            ))
+            <Txt tone="soft">Not in any guides yet.</Txt>
           )}
+        </Section>
+
+        <View>
+          <Divider />
+          <LinkRow
+            icon="storefront-outline"
+            title={managed ? 'Manage this place' : 'Is this your business?'}
+            detail={managed ? undefined : 'Promote your bathroom and control its door code'}
+            onPress={() =>
+              managed ? router.push('/business') : router.push({ pathname: '/business', params: { claim: id } })
+            }
+          />
         </View>
-      </ScrollView>
+      </Screen>
     </>
   );
 }
 
+function Ratings({ title, ratings }: { title: string; ratings: ReturnType<ReturnType<typeof useAppStore>['ratingsFor']> }) {
+  if (ratings.length === 0) return null;
+  return (
+    <Section title={title}>
+      <View style={styles.bleed}>
+        {ratings.map((r, i) => (
+          <View key={r.id}>
+            {i > 0 ? <Divider /> : null}
+            <ActivityCard rating={r} onBathroomPage />
+          </View>
+        ))}
+      </View>
+    </Section>
+  );
+}
+
+function ScoreColumn({ label, detail, score }: { label: string; detail: string; score: number | null }) {
+  return (
+    <View style={styles.score}>
+      <ScoreTile score={score} size={58} />
+      <Txt variant="metaStrong">{label}</Txt>
+      <Txt variant="meta" tone="faint" numberOfLines={1}>
+        {detail}
+      </Txt>
+    </View>
+  );
+}
+
+function Fact({ icon, text }: { icon: IoniconName; text: string }) {
+  return (
+    <View style={styles.fact}>
+      <Ionicons name={icon} size={20} color={Colors.aubergine} />
+      <Txt style={styles.flex}>{text}</Txt>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: Colors.bg,
-  },
-  content: {
-    padding: Spacing.lg,
-    gap: Spacing.lg,
-  },
-  hero: {
+  flex: { flex: 1 },
+  headerRight: { flexDirection: 'row' },
+  title: { gap: Space.xs },
+  scores: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.lg,
+    paddingVertical: Space.lg,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: Colors.line,
+    backgroundColor: Colors.surface,
   },
-  heroText: {
-    flex: 1,
-    gap: Spacing.xs,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: Colors.label,
-  },
-  venue: {
-    fontSize: 16,
-    color: Colors.labelSecondary,
-  },
-  ratingCount: {
-    fontSize: 13,
-    color: Colors.labelSecondary,
-  },
-  section: {
-    gap: Spacing.md,
-  },
-  sectionHeader: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: Colors.label,
-  },
-  chipWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.sm,
-  },
-  separator: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: Colors.separator,
-  },
-  emptyText: {
-    fontSize: 15,
-    color: Colors.labelTertiary,
-  },
-  notFound: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.md,
-    padding: Spacing.xl,
-    backgroundColor: Colors.bg,
-  },
-  notFoundTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: Colors.label,
-  },
-  notFoundText: {
-    fontSize: 15,
-    lineHeight: 20,
-    color: Colors.labelSecondary,
-    textAlign: 'center',
-  },
+  score: { flex: 1, alignItems: 'center', paddingHorizontal: Space.xs, gap: 2 },
+  actions: { flexDirection: 'row', gap: Space.md },
+  facts: { gap: Space.sm },
+  fact: { flexDirection: 'row', gap: Space.md },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Space.sm },
+  bleed: { marginHorizontal: -Space.lg, marginTop: -Space.sm },
 });

@@ -1,50 +1,96 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Tabs, useRouter } from 'expo-router';
+import { Redirect, Tabs, useRouter } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Colors } from '@/theme/colors';
+import { useAppStore } from '@/store/AppStore';
+import { Colors, Font } from '@/theme';
 
 export default function TabLayout() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { onboarded } = useAppStore();
+  if (!onboarded) return <Redirect href="/welcome" />;
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: Colors.tint,
-        tabBarInactiveTintColor: Colors.labelSecondary,
-        tabBarStyle: { backgroundColor: Colors.bgElevated, borderTopColor: Colors.separator },
-        headerStyle: { backgroundColor: Colors.bgElevated },
-        headerTintColor: Colors.label,
+        headerShown: false,
+        tabBarActiveTintColor: Colors.aubergine,
+        tabBarInactiveTintColor: Colors.inkFaint,
+        tabBarStyle: {
+          height: 58 + insets.bottom,
+          paddingTop: 4,
+          backgroundColor: Colors.porcelain,
+          borderTopColor: Colors.line,
+        },
+        tabBarLabelStyle: { fontFamily: Font.semibold, fontSize: 11 },
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
           title: 'Nearby',
-          tabBarIcon: ({ color, size }) => <Ionicons name="map-outline" size={size} color={color} />,
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'map' : 'map-outline'} size={23} color={color} />
+          ),
         }}
       />
       <Tabs.Screen
-        name="rate-tab"
+        name="feed"
         options={{
-          title: 'Rate',
-          tabBarIcon: ({ size }) => <Ionicons name="add-circle" size={size + 6} color={Colors.tint} />,
+          title: 'Friends',
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'people' : 'people-outline'} size={24} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="rank-tab"
+        options={{
+          title: 'Rank',
+          tabBarIcon: () => (
+            <View style={styles.add}>
+              <Ionicons name="add" size={24} color={Colors.onAubergine} />
+            </View>
+          ),
         }}
         listeners={{
-          // The center tab is a launcher, not a screen — it opens the rate modal.
+          // A launcher, not a screen: it opens the rank modal.
           tabPress: (e) => {
             e.preventDefault();
-            router.push('/rate');
+            router.push('/rank');
           },
         }}
       />
       <Tabs.Screen
-        name="profile"
+        name="guides"
         options={{
-          title: 'Profile',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="person-circle-outline" size={size} color={color} />
+          title: 'Guides',
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'grid' : 'grid-outline'} size={21} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="you"
+        options={{
+          title: 'You',
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'person' : 'person-outline'} size={22} color={color} />
           ),
         }}
       />
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  add: {
+    width: 40,
+    height: 30,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.aubergine,
+  },
+});

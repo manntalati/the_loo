@@ -1,0 +1,126 @@
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
+import { StyleSheet, TextInput, View } from 'react-native';
+
+import { ActivityCard } from '@/components/people/ActivityCard';
+import { PlaceRow } from '@/components/place/PlaceRow';
+import { Avatar } from '@/components/ui/Avatar';
+import { Button } from '@/components/ui/Button';
+import { Divider, EmptyState, LinkRow, Screen } from '@/components/ui/Layout';
+import { Txt } from '@/components/ui/Txt';
+import { ME } from '@/data/mock';
+import { timeAgo } from '@/lib/format';
+import { useAppStore } from '@/store/AppStore';
+import { Colors, Font, Radius, Space } from '@/theme';
+
+/** One visit with its comments. */
+export default function ActivityScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const { ratings, comments, user, bathroom, addComment, removeRating } = useAppStore();
+  const [text, setText] = useState('');
+
+  const rating = ratings.find((r) => r.id === id);
+  const place = rating && bathroom(rating.bathroomId);
+  if (!rating || !place) {
+    return (
+      <Screen>
+        <EmptyState title="This visit is gone" body="It may have been deleted." />
+      </Screen>
+    );
+  }
+
+  const thread = comments.filter((c) => c.ratingId === rating.id);
+  const send = () => {
+    addComment(rating.id, text.trim());
+    setText('');
+  };
+
+  return (
+    <>
+      <Stack.Screen options={{ title: 'Visit' }} />
+      <Screen
+        footer={
+          <View style={styles.compose}>
+            <TextInput
+              value={text}
+              onChangeText={setText}
+              placeholder="Add a comment"
+              placeholderTextColor={Colors.inkFaint}
+              accessibilityLabel="Add a comment"
+              multiline
+              style={styles.input}
+            />
+            <Button label="Send" onPress={send} disabled={!text.trim()} />
+          </View>
+        }
+      >
+        <View style={styles.bleed}>
+          <PlaceRow bathroom={place} />
+          <Divider />
+          <ActivityCard rating={rating} onBathroomPage />
+          <Divider />
+        </View>
+        {thread.length === 0 ? (
+          <Txt tone="soft">No comments yet.</Txt>
+        ) : (
+          thread.map((comment) => {
+            const author = user(comment.userId);
+            return author ? (
+              <View key={comment.id} style={styles.comment}>
+                <Avatar user={author} size={32} />
+                <View style={styles.flex}>
+                  <Txt variant="meta" tone="faint">
+                    <Txt variant="metaStrong">{author.id === ME ? 'You' : author.name}</Txt> {timeAgo(comment.createdAt)}
+                  </Txt>
+                  <Txt>{comment.text}</Txt>
+                </View>
+              </View>
+            ) : null;
+          })
+        )}
+        {rating.userId === ME ? (
+          <View>
+            <Divider />
+            <LinkRow
+              icon="swap-vertical"
+              title="Rank it again"
+              onPress={() => router.push({ pathname: '/rank', params: { bathroomId: place.id } })}
+            />
+            <Divider />
+            <LinkRow
+              icon="trash-outline"
+              title="Remove from my ranking"
+              danger
+              onPress={() => {
+                router.back();
+                removeRating(rating);
+              }}
+            />
+          </View>
+        ) : null}
+      </Screen>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  bleed: { marginHorizontal: -Space.lg, marginTop: -Space.lg },
+  comment: { flexDirection: 'row', gap: Space.md },
+  compose: { flexDirection: 'row', alignItems: 'flex-end', gap: Space.sm },
+  input: {
+    flex: 1,
+    minHeight: 50,
+    maxHeight: 120,
+    paddingHorizontal: Space.md,
+    paddingVertical: 14,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.line,
+    backgroundColor: Colors.surface,
+    fontFamily: Font.regular,
+    fontSize: 16,
+    color: Colors.ink,
+  },
+});

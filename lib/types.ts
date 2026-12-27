@@ -1,38 +1,116 @@
 export type AccessType = 'public' | 'customers' | 'code';
 
+export type PlaceType =
+  | 'library'
+  | 'gas'
+  | 'restaurant'
+  | 'cafe'
+  | 'shop'
+  | 'transit'
+  | 'park'
+  | 'hotel'
+  | 'venue'
+  | 'campus';
+
 export interface Bathroom {
   id: string;
-  /** Which bathroom within the venue, e.g. "Basement — Quiet Floor". */
+  /** Which bathroom within the venue, e.g. "Basement, quiet floor". */
   name: string;
   /** Host venue, e.g. "Grainger Engineering Library". */
   venue: string;
+  placeType: PlaceType;
+  /** Display area, e.g. "Champaign". Guides and filters group by this. */
+  city: string;
   lat: number;
   lng: number;
   access: AccessType;
-  /** How to get in, e.g. "Code on receipt", "Ask barista for key". */
+  /** How to get in, e.g. "Code on receipt". Never put the code itself here. */
   accessNote?: string;
-  /** How to find it once inside, e.g. "Past the info desk, down the stairs". */
+  /** How to find it once inside. */
   directionsNote?: string;
+  /** The venue asked us not to share its door code. */
+  codeOptOut?: boolean;
   createdBy: string;
   createdAt: string; // ISO 8601
 }
 
+/** The first question in the rank flow. Comparisons only happen within a bucket. */
+export type Bucket = 'liked' | 'fine' | 'disliked';
+
+/** One person's bathroom ids, best first, in each bucket. Scores derive from this. */
+export type Ranking = Record<Bucket, string[]>;
+
+/** One person's log of one bathroom. The score is not stored: see lib/ranking.ts. */
 export interface Rating {
   id: string;
   bathroomId: string;
   userId: string;
-  /** 0–10, one decimal. */
-  score: number;
-  /** Persistent amenity tag ids — aggregate onto the bathroom (see constants/tags.ts). */
   amenities: string[];
-  /** Visit-condition tag ids — belong to this rating only. */
   conditions: string[];
   caption?: string;
   photoUri?: string;
-  createdAt: string; // ISO 8601
+  /** People they went with. */
+  withUserIds?: string[];
+  createdAt: string;
+}
+
+export interface Comment {
+  id: string;
+  ratingId: string;
+  userId: string;
+  text: string;
+  createdAt: string;
 }
 
 export interface User {
   id: string;
   name: string;
+  handle: string;
+  city: string;
+  bio?: string;
+}
+
+export interface GuideStop {
+  bathroomId: string;
+  note?: string;
+}
+
+export interface Guide {
+  id: string;
+  ownerId: string;
+  title: string;
+  /** Area the guide covers. Free text, so a neighborhood or road trip works too. */
+  area: string;
+  description?: string;
+  stops: GuideStop[];
+  createdAt: string;
+}
+
+export interface CodeVote {
+  userId: string;
+  worked: boolean;
+  at: string;
+}
+
+export interface DoorCode {
+  id: string;
+  bathroomId: string;
+  code: string;
+  submittedBy: string;
+  createdAt: string;
+  votes: CodeVote[];
+}
+
+export interface Promotion {
+  id: string;
+  bathroomId: string;
+  headline: string;
+  /** What the visitor gets, e.g. "Free coffee refill". */
+  offer: string;
+  createdBy: string;
+  startsAt: string;
+  endsAt: string;
+  views: number;
+  directions: number;
+  offersShown: number;
 }
