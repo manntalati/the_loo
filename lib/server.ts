@@ -110,6 +110,7 @@ const toBathroom = (r: Row): Bathroom => ({
   access: r.access,
   accessNote: r.access_note ?? undefined,
   directionsNote: r.directions_note ?? undefined,
+  amenities: r.amenities,
   codeOptOut: r.code_opt_out,
   createdBy: r.created_by ?? '',
   createdAt: r.created_at,
@@ -250,9 +251,10 @@ export const createProfile = (user: User) => must(db().from('profiles').insert(u
 export const updateProfile = ({ id, ...fields }: User) =>
   must(db().from('profiles').update({ ...fields, bio: fields.bio ?? null }).eq('id', id));
 
+/** Someone else may have added the same map place first. That's fine: theirs stays. */
 export const addBathroom = (b: Bathroom) =>
   must(
-    db().from('bathrooms').insert({
+    db().from('bathrooms').upsert({
       id: b.id,
       venue: b.venue,
       name: b.name,
@@ -263,8 +265,9 @@ export const addBathroom = (b: Bathroom) =>
       access: b.access,
       access_note: b.accessNote ?? null,
       directions_note: b.directionsNote ?? null,
+      amenities: b.amenities ?? [],
       created_by: b.createdBy,
-    }),
+    }, { onConflict: 'id', ignoreDuplicates: true }),
   );
 
 const PHOTO_TYPES: Record<string, string> = {

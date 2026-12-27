@@ -15,6 +15,7 @@ import { SignInPrompt } from '@/components/account/SignInPrompt';
 import { IconButton } from '@/components/ui/Button';
 import { EmptyState, Screen } from '@/components/ui/Layout';
 import { Notice } from '@/components/ui/Notice';
+import { setupPwa } from '@/lib/pwa';
 import { AppStoreProvider, useAppStore } from '@/store/AppStore';
 import { LocationProvider } from '@/store/LocationContext';
 import { Colors, Font } from '@/theme';
@@ -61,6 +62,8 @@ const OPEN_TO_GUESTS = new Set([
 export const unstable_settings = { initialRouteName: '(tabs)' };
 
 export default function RootLayout() {
+  useEffect(setupPwa, []);
+
   return (
     <AppStoreProvider>
       <LocationProvider>

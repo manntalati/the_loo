@@ -15,6 +15,7 @@ import { Txt } from '@/components/ui/Txt';
 import { ACCESS, PLACE_TYPES } from '@/constants/places';
 import { amenityById, type IoniconName } from '@/constants/tags';
 import { formatScore, plural } from '@/lib/format';
+import { isMapPlace } from '@/lib/restrooms';
 import { useAppStore } from '@/store/AppStore';
 import { Colors, Radius, Space } from '@/theme';
 
@@ -119,6 +120,11 @@ export default function BathroomScreen() {
             {bathroom.accessNote ? <Fact icon="information-circle-outline" text={bathroom.accessNote} /> : null}
             {bathroom.directionsNote ? <Fact icon="footsteps-outline" text={bathroom.directionsNote} /> : null}
           </View>
+          {isMapPlace(id) ? (
+            <Txt variant="meta" tone="faint">
+              Place details © OpenStreetMap contributors
+            </Txt>
+          ) : null}
           {bathroom.access === 'code' ? <CodeCard bathroom={bathroom} /> : null}
         </Section>
 

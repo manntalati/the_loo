@@ -5,7 +5,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Image, Pressable, StyleSheet, View } from 'react-native';
 
-import { NewPlaceForm, cityAt, type PlaceDraft } from '@/components/rank/NewPlaceForm';
+import { NewPlaceForm, type PlaceDraft } from '@/components/rank/NewPlaceForm';
 import { PlaceRow } from '@/components/place/PlaceRow';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
@@ -19,6 +19,7 @@ import { plural } from '@/lib/format';
 import { distanceMeters } from '@/lib/geo';
 import { BUCKETS, answerSearch, flatten, nextOpponent, startSearch, type Answer, type Search } from '@/lib/ranking';
 import type { Bathroom, Bucket } from '@/lib/types';
+import { cityAt } from '@/lib/area';
 import { useAppStore } from '@/store/AppStore';
 import { useLocation } from '@/store/LocationContext';
 import { Colors, Radius, Space, scoreTone } from '@/theme';

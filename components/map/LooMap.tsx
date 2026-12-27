@@ -6,7 +6,7 @@ import type { LooMapProps } from '@/components/map/types';
 import { ScoreTile } from '@/components/ui/ScoreTile';
 import { Colors } from '@/theme';
 
-/** Apple Maps on iOS, Google Maps on Android. LooMap.web.tsx stands in on web. */
+/** Apple Maps on iOS, Google Maps on Android. LooMap.web.tsx is the web version. */
 export default function LooMap({
   center,
   centerKey,

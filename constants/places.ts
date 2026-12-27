@@ -12,6 +12,7 @@ export const PLACE_TYPES: Record<PlaceType, { label: string; icon: IoniconName }
   park: { label: 'Park', icon: 'leaf-outline' },
   hotel: { label: 'Hotel', icon: 'bed-outline' },
   venue: { label: 'Venue', icon: 'ticket-outline' },
+  public: { label: 'Public restroom', icon: 'male-female-outline' },
   campus: { label: 'Campus', icon: 'school-outline' },
 };
 

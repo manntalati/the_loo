@@ -16,10 +16,13 @@ npx expo start
 Scan the QR code with your iPhone camera. Your phone and computer need to be on
 the same Wi-Fi.
 
-`npm run web` opens a quick preview in a browser. The map is a stand-in there.
+`npm run web` opens it in a browser instead.
 
-Until you add a server (next section), the app runs as a demo: invented people and
-places, saved only on that phone.
+Until you add a server (next section), the app runs as a demo: invented people, saved
+only on that phone. The bathrooms around you are real, from OpenStreetMap.
+
+`npm run build:web` makes the web app, which people can add to their home screen, and
+`npm run serve:web` serves it.
 
 ## Turn on accounts
 
@@ -77,6 +80,8 @@ npm run test:server
 | Area | Where |
 |---|---|
 | Nearby map and list, search, filters | `app/(tabs)/index.tsx` |
+| Bathrooms anywhere, from OpenStreetMap | `lib/restrooms.ts`, `components/map` |
+| Installable web app | `lib/pwa.web.ts`, `public` |
 | Rank flow: bucket, head-to-heads, score | `app/rank.tsx`, `lib/ranking.ts` |
 | Friends feed, comments, people, leaderboard | `app/(tabs)/feed.tsx`, `app/activity`, `app/people.tsx`, `app/leaderboard.tsx` |
 | Guides | `app/(tabs)/guides.tsx`, `app/guide` |
@@ -90,10 +95,13 @@ npm run test:server
 ## What's still a stand-in
 
 - **No payments.** `lib/billing.ts` unlocks Plus for free.
-- **Few places.** A new database starts with 14 well-known public ones, at approximate
-  locations. People add the rest.
 
 ## Notes
+
+**Map data.** Nearby loads public toilets within 3 km from OpenStreetMap's Overpass API.
+They stay on the phone until someone ranks, saves or lists one, and then it's added to
+the database. Overpass is a free, shared service, so run your own or pay for one before
+launch, and check CARTO's terms for the web map's tiles.
 
 Stay on Expo SDK 54 while you test with Expo Go: Expo's docs say newer SDKs
 aren't in the App Store version. See

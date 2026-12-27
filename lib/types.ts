@@ -10,7 +10,8 @@ export type PlaceType =
   | 'park'
   | 'hotel'
   | 'venue'
-  | 'campus';
+  | 'campus'
+  | 'public';
 
 export interface Bathroom {
   id: string;
@@ -28,6 +29,8 @@ export interface Bathroom {
   accessNote?: string;
   /** How to find it once inside. */
   directionsNote?: string;
+  /** Known from the map before anyone has ranked it. Raters' tags are added to these. */
+  amenities?: string[];
   /** The venue asked us not to share its door code. */
   codeOptOut?: boolean;
   createdBy: string;

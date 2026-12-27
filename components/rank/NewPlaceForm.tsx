@@ -9,6 +9,7 @@ import { Chip } from '@/components/ui/Chip';
 import { Field } from '@/components/ui/Field';
 import { Txt } from '@/components/ui/Txt';
 import { ACCESS, PLACE_TYPES, PLACE_TYPE_IDS } from '@/constants/places';
+import { cityAt } from '@/lib/area';
 import type { LatLng } from '@/lib/geo';
 import type { AccessType, PlaceType } from '@/lib/types';
 import { Colors, Radius, Space } from '@/theme';
@@ -21,16 +22,6 @@ export interface PlaceDraft {
   access: AccessType;
   accessNote: string;
   spot: LatLng;
-}
-
-/** Best-effort city name for a point. Needs a native geocoder, so may be null. */
-export async function cityAt(spot: LatLng): Promise<string | null> {
-  try {
-    const [place] = await Location.reverseGeocodeAsync({ latitude: spot.lat, longitude: spot.lng });
-    return place?.city ?? place?.district ?? place?.region ?? null;
-  } catch {
-    return null;
-  }
 }
 
 /** Adds a bathroom anywhere: move the map or type an address to place it. */

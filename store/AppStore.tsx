@@ -50,12 +50,15 @@ const STORAGE_KEY = supabase ? 'the-loo/server/v1' : 'the-loo/demo/v2';
 interface AppState extends ServerState {
   /** Whose phone this is, or '' when signed out. */
   meId: string;
+  /** Bathrooms OpenStreetMap knows near where I've looked. Kept only on this phone. */
+  mapPlaces: Bathroom[];
   /** Got past the welcome screen, by signing in or skipping. */
   onboarded: boolean;
 }
 
 const demoState = (): AppState => ({
   meId: ME,
+  mapPlaces: [],
   onboarded: false,
   users: seedUsers(),
   bathrooms: seedBathrooms(),
@@ -73,7 +76,7 @@ const demoState = (): AppState => ({
   pendingClaimIds: [],
   promotions: seedPromotions(),
 });
-const guestState = (): AppState => ({ meId: '', onboarded: false, ...server.emptyServerState() });
+const guestState = (): AppState => ({ meId: '', mapPlaces: [], onboarded: false, ...server.emptyServerState() });
 const initialState = supabase ? guestState : demoState;
 
 const NOBODY: User = { id: '', name: '', handle: '', city: '' };
@@ -91,11 +94,22 @@ export interface BathroomStats {
   amenities: string[];
 }
 
+const NO_STATS: BathroomStats = {
+  avgScore: null,
+  ratingCount: 0,
+  friendScore: null,
+  friends: [],
+  myScore: null,
+  amenities: [],
+};
+
 export type NewBathroom = Omit<Bathroom, 'id' | 'createdBy' | 'createdAt'>;
 export type NewRating = Omit<Rating, 'id' | 'userId' | 'createdAt'>;
 export type GuideDraft = Pick<Guide, 'title' | 'area' | 'description' | 'stops'>;
 export type NewPromotion = Pick<Promotion, 'bathroomId' | 'headline' | 'offer' | 'endsAt'>;
 export type ProfileFields = Pick<User, 'name' | 'handle' | 'city' | 'bio'>;
+
+const MAX_MAP_PLACES = 600;
 
 const newId = () => Crypto.randomUUID();
 const now = () => new Date().toISOString();
@@ -207,7 +221,8 @@ function useSyncedState() {
     const { data } = await supabase.auth.getSession();
     const id = data.session?.user.id;
     if (!id) throw new Error('Not signed in');
-    replace({ ...(await server.load(id)), meId: id, onboarded: true });
+    const next = await server.load(id);
+    replace({ ...latest.current, ...next, meId: id, onboarded: true });
   }, [replace]);
 
   const start = useCallback(async () => {
@@ -235,7 +250,7 @@ function useSyncedState() {
     }
     try {
       const next = await server.load(meId || null);
-      replace({ ...next, meId, onboarded: meId !== '' || !!saved?.onboarded });
+      replace({ ...guestState(), ...next, meId, onboarded: meId !== '' || !!saved?.onboarded });
       setReady(true);
     } catch {
       setStartFailed(true);
@@ -319,13 +334,19 @@ function useSyncedState() {
 function useStoreValue() {
   const { state, latest, commit, replace, sync, ready, startFailed, notice } = useSyncedState();
   const { meId } = state;
+  // Everyone's bathrooms, then the map's. Once someone uses a map place it is saved
+  // with everyone's, and that copy wins.
+  const bathrooms = useMemo(() => {
+    const saved = new Set(state.bathrooms.map((b) => b.id));
+    return [...state.bathrooms, ...state.mapPlaces.filter((b) => !saved.has(b.id))];
+  }, [state.bathrooms, state.mapPlaces]);
 
   // --- Derived lookups ---
 
   const usersById = useMemo(() => new Map(state.users.map((u) => [u.id, u])), [state.users]);
   const bathroomsById = useMemo(
-    () => new Map(state.bathrooms.map((b) => [b.id, b])),
-    [state.bathrooms],
+    () => new Map(bathrooms.map((b) => [b.id, b])),
+    [bathrooms],
   );
   const scoresByUser = useMemo(
     () => new Map(Object.entries(state.rankings).map(([id, r]) => [id, scoresOf(r)])),
@@ -379,15 +400,11 @@ function useStoreValue() {
   }, [state.promotions]);
 
   const lookups = useMemo(() => {
-    const statsFor = (id: string): BathroomStats =>
-      statsById.get(id) ?? {
-        avgScore: null,
-        ratingCount: 0,
-        friendScore: null,
-        friends: [],
-        myScore: null,
-        amenities: [],
-      };
+    const statsFor = (id: string): BathroomStats => {
+      const stats = statsById.get(id) ?? NO_STATS;
+      const known = bathroomsById.get(id)?.amenities;
+      return known?.length ? { ...stats, amenities: [...new Set([...stats.amenities, ...known])] } : stats;
+    };
     const codeFor = (id: string): DoorCode | null =>
       bathroomsById.get(id)?.codeOptOut ? null : bestCode(state.codes, id);
     return {
@@ -422,6 +439,18 @@ function useStoreValue() {
 
   const actions = useMemo(() => {
     const me = () => latest.current.meId;
+    /** Map places only go on the server once someone does something with them. */
+    const keep = (ids: string[]) => {
+      const { bathrooms: saved, mapPlaces } = latest.current;
+      for (const place of mapPlaces) {
+        if (!ids.includes(place.id) || saved.some((b) => b.id === place.id)) continue;
+        const mine = { ...place, createdBy: me(), createdAt: now() };
+        void commit(
+          (s) => ({ bathrooms: [...s.bathrooms, mine] }),
+          () => server.addBathroom(mine),
+        );
+      }
+    };
     /** Adds or removes an id, and saves which one it was. */
     const flip = (
       key: 'wantToGo' | 'savedGuideIds',
@@ -443,6 +472,12 @@ function useStoreValue() {
       skipOnboarding: () => replace({ ...latest.current, onboarded: true }),
       resetDemo: () => replace({ ...demoState(), onboarded: true }),
 
+      addMapPlaces: (places: Bathroom[]) => {
+        const known = new Set(places.map((p) => p.id));
+        const older = latest.current.mapPlaces.filter((p) => !known.has(p.id));
+        replace({ ...latest.current, mapPlaces: [...places, ...older].slice(0, MAX_MAP_PLACES) });
+      },
+
       /** Returns the new bathroom so it can be ranked straight away. */
       addBathroom: (input: NewBathroom): Bathroom => {
         const bathroom = { ...input, id: newId(), createdBy: me(), createdAt: now() };
@@ -455,6 +490,7 @@ function useStoreValue() {
 
       /** Files a rating and its place in my ranking. Ranking somewhere twice replaces the first. */
       rank: (input: NewRating, bucket: Bucket, index: number) => {
+        keep([input.bathroomId]);
         const userId = me();
         const previous = latest.current.ratings.find(
           (r) => r.userId === userId && r.bathroomId === input.bathroomId,
@@ -512,9 +548,13 @@ function useStoreValue() {
           () => server.addComment(comment),
         );
       },
-      toggleWantToGo: (bathroomId: string) => flip('wantToGo', bathroomId, server.setWantToGo),
+      toggleWantToGo: (bathroomId: string) => {
+        keep([bathroomId]);
+        return flip('wantToGo', bathroomId, server.setWantToGo);
+      },
 
       saveGuide: (draft: GuideDraft, id?: string): string => {
+        keep(draft.stops.map((stop) => stop.bathroomId));
         const existing = latest.current.guides.find((g) => g.id === id);
         const guide: Guide = existing
           ? { ...existing, ...draft }
@@ -538,6 +578,7 @@ function useStoreValue() {
       toggleGuideStop: (guideId: string, bathroomId: string) => {
         const guide = latest.current.guides.find((g) => g.id === guideId);
         if (!guide) return;
+        keep([bathroomId]);
         const has = guide.stops.some((stop) => stop.bathroomId === bathroomId);
         const stops: GuideStop[] = has
           ? guide.stops.filter((stop) => stop.bathroomId !== bathroomId)
@@ -558,8 +599,9 @@ function useStoreValue() {
           // The server only sends the codes themselves to members.
           { reload: true },
         ),
-      addCode: (bathroomId: string, code: string) =>
-        commit(
+      addCode: (bathroomId: string, code: string) => {
+        keep([bathroomId]);
+        return commit(
           (s) => ({
             codes: [
               ...s.codes.filter((c) => !(c.bathroomId === bathroomId && c.mine)),
@@ -576,7 +618,8 @@ function useStoreValue() {
           }),
           () => server.addCode(bathroomId, code),
           { reload: true },
-        ),
+        );
+      },
       voteCode: (codeId: string, worked: boolean) =>
         commit(
           (s) => ({
@@ -590,14 +633,16 @@ function useStoreValue() {
         ),
 
       /** With a server, a claim waits for approval. The demo approves it on the spot. */
-      claimPlace: (bathroomId: string) =>
-        commit(
+      claimPlace: (bathroomId: string) => {
+        keep([bathroomId]);
+        return commit(
           (s) =>
             supabase
               ? { pendingClaimIds: [...s.pendingClaimIds, bathroomId] }
               : { managedIds: [...s.managedIds, bathroomId] },
           () => server.setClaim(me(), bathroomId, true),
-        ),
+        );
+      },
       /** Stops managing a place, or withdraws a claim. Takes its promotion down too. */
       leavePlace: (bathroomId: string) => {
         const promotion = latest.current.managedIds.includes(bathroomId)
@@ -658,6 +703,7 @@ function useStoreValue() {
   return useMemo(
     () => ({
       ...state,
+      bathrooms,
       ...lookups,
       ...actions,
       ...sync,
@@ -671,7 +717,7 @@ function useStoreValue() {
       /** Signed in, but hasn't picked a name yet. */
       needsProfile: meId !== '' && me == null,
     }),
-    [state, lookups, actions, sync, ready, startFailed, notice, me, meId],
+    [state, bathrooms, lookups, actions, sync, ready, startFailed, notice, me, meId],
   );
 }
 

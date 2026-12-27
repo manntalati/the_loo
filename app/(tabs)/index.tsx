@@ -6,7 +6,7 @@ import { useRouter } from 'expo-router';
 
 import LooMap from '@/components/map/LooMap';
 import { PlaceRow, PromotedRow } from '@/components/place/PlaceRow';
-import { IconButton } from '@/components/ui/Button';
+import { Button, IconButton } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Divider, EmptyState } from '@/components/ui/Layout';
 import { usePullToRefresh } from '@/components/ui/refresh';
@@ -16,12 +16,13 @@ import { CITIES, CITY_NAMES, PLACE_TYPES } from '@/constants/places';
 import { AMENITY_TAGS } from '@/constants/tags';
 import { distanceMeters } from '@/lib/geo';
 import { useAppStore } from '@/store/AppStore';
+import { useMapPlaces } from '@/components/map/useMapPlaces';
 import { useLocation } from '@/store/LocationContext';
 import { Colors, Font, Radius, Space } from '@/theme';
 
 const HERE = 'Near me';
 const NEARBY_RADIUS_M = 40_000;
-/** Closest place worth walking to: open to anyone and not disliked. */
+/** The urgent pick is the closest place open to anyone that isn't known to be worse than this. */
 const DECENT_SCORE = 5;
 
 type Sort = 'closest' | 'best';
@@ -51,6 +52,10 @@ export default function NearbyScreen() {
   const shownArea = area === HERE && status === 'unavailable' ? homeCity : area;
   const origin = usingLocation ? location : (CITIES[shownArea] ?? CITIES[homeCity]);
   const searching = query.trim().length > 0;
+
+  // Wait to know where we are, so it doesn't load the home city first and then here.
+  const settled = area !== HERE || usingLocation || status === 'unavailable';
+  const map = useMapPlaces(settled ? origin : null);
 
   const items = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -84,7 +89,7 @@ export default function NearbyScreen() {
   const selected = items.find(({ bathroom }) => bathroom.id === selectedId);
   const urgent = [...items]
     .sort((a, b) => a.distanceM - b.distanceM)
-    .find(({ bathroom, stats }) => bathroom.access === 'public' && (stats.avgScore ?? 0) >= DECENT_SCORE);
+    .find(({ bathroom, stats }) => bathroom.access === 'public' && (stats.avgScore ?? DECENT_SCORE) >= DECENT_SCORE);
 
   const toggleFilter = (id: string) =>
     setFilters((prev) => {
@@ -185,6 +190,14 @@ export default function NearbyScreen() {
                   <Chip key={tag.id} label={tag.label} selected={filters.has(tag.id)} onPress={() => toggleFilter(tag.id)} />
                 ))}
               </ScrollView>
+              {map.state === 'loading' || map.state === 'error' ? (
+                <View style={styles.mapNote}>
+                  <Txt variant="meta" tone="soft" accessibilityLiveRegion="polite" style={styles.flex}>
+                    {map.state === 'loading' ? 'Looking for more bathrooms here…' : "Couldn't load the map's bathrooms."}
+                  </Txt>
+                  {map.state === 'error' ? <Button small kind="quiet" label="Try again" onPress={map.retry} /> : null}
+                </View>
+              ) : null}
               {urgent && !searching ? (
                 <Pressable
                   accessibilityRole="button"
@@ -196,7 +209,8 @@ export default function NearbyScreen() {
                       Need to go now?
                     </Txt>
                     <Txt variant="meta" tone="onPrimarySoft" numberOfLines={1}>
-                      {urgent.bathroom.venue} is close, open and decent
+                      {urgent.bathroom.venue}
+                      {urgent.stats.avgScore == null ? ' is the closest open one' : ' is close, open and decent'}
                     </Txt>
                   </View>
                   <Ionicons name="arrow-forward" size={20} color={Colors.onPrimary} />
@@ -214,7 +228,7 @@ export default function NearbyScreen() {
                 body="No bathroom here has everything you picked."
                 action={{ label: 'Clear filters', onPress: () => setFilters(new Set()) }}
               />
-            ) : (
+            ) : map.state === 'loading' ? null : (
               <EmptyState
                 title={searching ? 'Not on the map yet' : 'No bathrooms here yet'}
                 body="Add the first one, or pick a city above to look around."
@@ -271,6 +285,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     overflow: 'hidden',
   },
+  mapNote: { flexDirection: 'row', alignItems: 'center', gap: Space.md, minHeight: 36, paddingHorizontal: Space.lg, paddingBottom: Space.sm },
   urgent: {
     flexDirection: 'row',
     alignItems: 'center',

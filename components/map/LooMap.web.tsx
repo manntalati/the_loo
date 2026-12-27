@@ -1,53 +1,99 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import L from 'leaflet';
+import { useEffect, useRef } from 'react';
 
-import type { LooMapProps } from '@/components/map/types';
-import { ScoreTile } from '@/components/ui/ScoreTile';
-import { Txt } from '@/components/ui/Txt';
-import { Colors, Space } from '@/theme';
+import type { LooMapProps, MapPin } from '@/components/map/types';
+import { formatScore } from '@/lib/format';
+import { useLocation } from '@/store/LocationContext';
+import { Colors, scoreTone } from '@/theme';
 
-/**
- * react-native-maps has no web version. The web build is only for previewing the
- * app in a browser, so this plots pins to scale on a plain tiled floor instead.
- */
-export default function LooMap({ center, pins = [], selectedId, onSelect, span = 0.03 }: LooMapProps) {
-  return (
-    <Pressable style={[StyleSheet.absoluteFill, styles.floor]} onPress={() => onSelect?.(null)}>
-      {pins.map((pin) => {
-        const x = 50 + ((pin.lng - center.lng) / span) * 78;
-        const y = 50 - ((pin.lat - center.lat) / span) * 100;
-        if (x < 2 || x > 98 || y < 2 || y > 98) return null;
-        const selected = pin.id === selectedId;
-        return (
-          <Pressable
-            key={pin.id}
-            accessibilityRole="button"
-            accessibilityLabel={`Pin ${pin.id}`}
-            onPress={() => onSelect?.(pin.id)}
-            style={[
-              styles.pin,
-              { left: `${x}%`, top: `${y}%`, zIndex: selected ? 2 : 1 },
-              pin.promoted && { backgroundColor: Colors.promo },
-            ]}
-          >
-            <ScoreTile score={pin.score} size={selected ? 42 : 32} />
-          </Pressable>
-        );
-      })}
-      <Txt variant="meta" tone="faint" style={styles.note}>
-        Map preview. Phones show the real map.
-      </Txt>
-    </Pressable>
-  );
+import 'leaflet/dist/leaflet.css';
+
+const TILES = 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
+const CREDIT = '&copy; OpenStreetMap contributors &copy; CARTO';
+
+/** The same tile the phone map draws, as HTML. Only ever holds a formatted number. */
+function pinIcon(pin: MapPin, selected: boolean): L.DivIcon {
+  const size = selected ? 42 : 32;
+  const tone = pin.score == null ? { fill: Colors.surface, text: Colors.inkFaint } : scoreTone(pin.score);
+  const edge = pin.promoted ? Colors.promo : Colors.surface;
+  const label = pin.score == null ? '–' : formatScore(pin.score);
+  return L.divIcon({
+    className: '',
+    iconSize: [size + 6, size + 6],
+    html: `<div style="box-sizing:border-box;width:${size + 6}px;height:${size + 6}px;padding:3px;border-radius:11px;background:${edge};box-shadow:0 0 0 1px ${Colors.line}"><div style="height:100%;border-radius:8px;display:flex;align-items:center;justify-content:center;background:${tone.fill};color:${tone.text};font:700 ${Math.round(size * 0.38)}px FamiljenGrotesk_700Bold,sans-serif">${label}</div></div>`,
+  });
 }
 
-const styles = StyleSheet.create({
-  floor: {
-    backgroundColor: Colors.sunken,
-    overflow: 'hidden',
-    // @ts-expect-error web-only style, ignored by the native types
-    backgroundImage: `linear-gradient(${Colors.line} 1px, transparent 1px), linear-gradient(90deg, ${Colors.line} 1px, transparent 1px)`,
-    backgroundSize: '32px 32px',
-  },
-  pin: { position: 'absolute', padding: 3, borderRadius: 11, backgroundColor: Colors.surface, marginLeft: -18, marginTop: -18 },
-  note: { position: 'absolute', left: Space.md, bottom: Space.sm },
-});
+/** react-native-maps has no web version, so the web app draws the same map with Leaflet. */
+export default function LooMap({
+  center,
+  centerKey,
+  pins = [],
+  selectedId,
+  onSelect,
+  onCenterChange,
+  showsUserLocation,
+  span = 0.03,
+}: LooMapProps) {
+  const { location } = useLocation();
+  const box = useRef<HTMLDivElement>(null);
+  const map = useRef<L.Map | null>(null);
+  const layer = useRef<L.LayerGroup | null>(null);
+  // Read inside map events, which are only wired up once.
+  const latest = useRef({ center, span, onSelect, onCenterChange });
+  latest.current = { center, span, onSelect, onCenterChange };
+
+  useEffect(() => {
+    if (!box.current) return;
+    const m = L.map(box.current, { zoomControl: false });
+    m.attributionControl.setPrefix(false);
+    L.tileLayer(TILES, { maxZoom: 19, attribution: CREDIT }).addTo(m);
+    layer.current = L.layerGroup().addTo(m);
+    map.current = m;
+    m.on('click', () => latest.current.onSelect?.(null));
+    m.on('dragend zoomend', () => {
+      const { lat, lng } = m.getCenter();
+      latest.current.onCenterChange?.({ lat, lng });
+    });
+    const resize = new ResizeObserver(() => m.invalidateSize());
+    resize.observe(box.current);
+    return () => {
+      resize.disconnect();
+      m.remove();
+      map.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const { center: c, span: s } = latest.current;
+    map.current?.fitBounds(
+      [
+        [c.lat - s / 2, c.lng - s / 2],
+        [c.lat + s / 2, c.lng + s / 2],
+      ],
+      { animate: false },
+    );
+  }, [centerKey]);
+
+  useEffect(() => {
+    const group = layer.current;
+    if (!group) return;
+    group.clearLayers();
+    for (const pin of pins) {
+      const selected = pin.id === selectedId;
+      L.marker([pin.lat, pin.lng], {
+        icon: pinIcon(pin, selected),
+        alt: pin.score == null ? 'Bathroom, not ranked' : `Bathroom, ${formatScore(pin.score)}`,
+        zIndexOffset: selected ? 2000 : pin.promoted ? 1000 : 0,
+      })
+        .on('click', () => latest.current.onSelect?.(pin.id))
+        .addTo(group);
+    }
+    if (showsUserLocation && location) {
+      L.circleMarker([location.lat, location.lng], { radius: 7, color: Colors.surface, weight: 3, fillColor: Colors.primary, fillOpacity: 1, interactive: false }).addTo(group);
+    }
+  }, [pins, selectedId, showsUserLocation, location]);
+
+  // isolation keeps Leaflet's own stacking from covering the app's buttons.
+  return <div ref={box} style={{ position: 'absolute', inset: 0, isolation: 'isolate', background: Colors.sunken }} />;
+}

@@ -61,8 +61,8 @@ ringed map pin and an offer card people show at the counter.
    confirmation.
 3. **Safety tools.** Apple requires reporting, blocking and moderation for apps with
    user posts. Photos in bathrooms need extra care. Private profiles belong here too.
-4. **Real bathrooms.** Import OpenStreetMap `amenity=toilets` and Refuge Restrooms.
-   Check each license first.
+4. **Map data.** OpenStreetMap covers public toilets well and cafes hardly at all. Look
+   at Refuge Restrooms too. Check the licenses, and move off the free map servers.
 5. **Business side.** Decide how to prove someone owns a place (approval is by hand
    today), set a price, and check Apple's rules on selling ads inside the app.
 6. **Load less.** The app downloads every bathroom and ranking when it opens. That's
