@@ -4,10 +4,13 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { GuideCard } from '@/components/guide/GuideCard';
 import { FollowButton } from '@/components/people/PersonRow';
+import { ProfileCover } from '@/components/people/ProfileCover';
 import { PlaceRow } from '@/components/place/PlaceRow';
-import { Avatar } from '@/components/ui/Avatar';
+import { Button, IconButton } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
+import { Confirm } from '@/components/ui/Confirm';
 import { Divider, EmptyState } from '@/components/ui/Layout';
+import { ScoreTile } from '@/components/ui/ScoreTile';
 import { Tabs } from '@/components/ui/Tabs';
 import { Txt } from '@/components/ui/Txt';
 import { flatten } from '@/lib/ranking';
@@ -24,12 +27,17 @@ export function ProfileView({ user }: { user: User }) {
   const mine = user.id === store.meId;
   const [tab, setTab] = useState<TabId>('been');
   const [city, setCity] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  /** The bathroom I'm being asked about taking off my list. */
+  const [removing, setRemoving] = useState<string | null>(null);
 
   const ranked = flatten(store.rankingOf(user.id)).flatMap((id) => store.bathroom(id) ?? []);
   const cities = [...new Set(ranked.map((b) => b.city))];
   const activeCity = city && cities.includes(city) ? city : null;
   const guides = store.guides.filter((g) => g.ownerId === user.id);
   const want = store.wantToGo.flatMap((id) => store.bathroom(id) ?? []);
+  // One that has left their list isn't much of a favorite.
+  const favorites = (user.favoriteIds ?? []).flatMap((id) => ranked.find((b) => b.id === id) ?? []);
   const match = mine ? null : store.tasteMatchWith(user.id);
 
   const tabs: { id: TabId; label: string }[] = [
@@ -40,15 +48,13 @@ export function ProfileView({ user }: { user: User }) {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      <ProfileCover user={user} />
       <View style={styles.head}>
-        <View style={styles.identity}>
-          <Avatar user={user} size={68} />
-          <View style={styles.flex}>
-            <Txt variant="title">{user.name}</Txt>
-            <Txt variant="meta" tone="soft">
-              @{user.handle} · {user.city}
-            </Txt>
-          </View>
+        <View>
+          <Txt variant="title">{user.name}</Txt>
+          <Txt variant="meta" tone="soft">
+            @{user.handle} · {user.city}
+          </Txt>
         </View>
         {user.bio ? <Txt>{user.bio}</Txt> : null}
         <View style={styles.stats}>
@@ -64,7 +70,9 @@ export function ProfileView({ user }: { user: User }) {
             onPress={() => router.push({ pathname: '/connections/[id]', params: { id: user.id, tab: 'following' } })}
           />
         </View>
-        {mine ? null : (
+        {mine ? (
+          <Button kind="outline" icon="color-palette-outline" label="Edit profile" onPress={() => router.push('/edit-profile')} />
+        ) : (
           <>
             <FollowButton userId={user.id} full />
             <View style={styles.match}>
@@ -85,6 +93,27 @@ export function ProfileView({ user }: { user: User }) {
             </View>
           </>
         )}
+        {favorites.length ? (
+          <View style={styles.favorites}>
+            <Txt variant="heading">Favorites</Txt>
+            <View style={styles.cards}>
+              {favorites.map((b) => (
+                <Pressable
+                  key={b.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${b.venue}, a favorite`}
+                  onPress={() => router.push(`/bathroom/${b.id}`)}
+                  style={({ pressed }) => [styles.card, pressed && { opacity: 0.65 }]}
+                >
+                  <ScoreTile score={store.scoreOf(user.id, b.id)} size={36} />
+                  <Txt variant="metaStrong" numberOfLines={2}>
+                    {b.venue}
+                  </Txt>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ) : null}
       </View>
 
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
@@ -99,12 +128,47 @@ export function ProfileView({ user }: { user: User }) {
               ))}
             </ScrollView>
           ) : null}
+          {mine && ranked.length ? (
+            <Button
+              small
+              kind="quiet"
+              icon={editing ? 'checkmark' : 'create-outline'}
+              label={editing ? 'Done' : 'Edit list'}
+              style={styles.edit}
+              onPress={() => {
+                setEditing(!editing);
+                setRemoving(null);
+              }}
+            />
+          ) : null}
           {ranked
             .filter((b) => !activeCity || b.city === activeCity)
             .map((b, i) => (
               <View key={b.id}>
                 {i > 0 ? <Divider /> : null}
-                <PlaceRow bathroom={b} rank={i + 1} score={store.scoreOf(user.id, b.id)} />
+                <View style={styles.row}>
+                  <View style={styles.flex}>
+                    <PlaceRow bathroom={b} rank={i + 1} score={store.scoreOf(user.id, b.id)} />
+                  </View>
+                  {editing && mine ? (
+                    <IconButton icon="trash-outline" label={`Remove ${b.venue}`} color={Colors.danger} onPress={() => setRemoving(b.id)} />
+                  ) : null}
+                </View>
+                {editing && removing === b.id ? (
+                  <View style={styles.confirm}>
+                    <Confirm
+                      text={`Take ${b.venue} off your list? This also deletes your note, photo and any comments.`}
+                      yes="Remove ranking"
+                      no="Keep it"
+                      onYes={() => {
+                        const rating = store.ratingBy(user.id, b.id);
+                        if (rating) store.removeRating(rating);
+                        setRemoving(null);
+                      }}
+                      onNo={() => setRemoving(null)}
+                    />
+                  </View>
+                ) : null}
               </View>
             ))}
           {ranked.length === 0 ? (
@@ -172,7 +236,20 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: Colors.background },
   content: { paddingBottom: Space.xxl },
   head: { padding: Space.lg, paddingTop: Space.sm, gap: Space.md },
-  identity: { flexDirection: 'row', alignItems: 'center', gap: Space.lg },
+  favorites: { gap: Space.sm },
+  cards: { flexDirection: 'row', gap: Space.sm },
+  card: {
+    flex: 1,
+    gap: Space.sm,
+    padding: Space.md,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.line,
+    backgroundColor: Colors.surface,
+  },
+  edit: { alignSelf: 'flex-end', marginTop: Space.md, marginRight: Space.lg },
+  row: { flexDirection: 'row', alignItems: 'center', paddingRight: Space.xs },
+  confirm: { paddingHorizontal: Space.lg, paddingBottom: Space.lg },
   stats: { flexDirection: 'row', gap: Space.xl },
   stat: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5 },
   match: {

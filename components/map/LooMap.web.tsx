@@ -49,13 +49,34 @@ export default function LooMap({
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
+  /** Asked to move while hidden. Leaflet can't work out a zoom for a map with no size. */
+  const owed = useRef(false);
   // Read inside map events, which are only wired up once.
   const latest = useRef({ center, span, onSelect, onCenterChange });
   latest.current = { center, span, onSelect, onCenterChange };
 
+  /** Catches up with the box's size. False while the map is hidden. */
+  const measure = () => {
+    if (!map.current || !box.current?.clientWidth || !box.current.clientHeight) return false;
+    map.current.invalidateSize({ animate: false });
+    return true;
+  };
+  const goToCenter = () => {
+    owed.current = !measure();
+    if (owed.current) return;
+    const { center: c, span: s } = latest.current;
+    map.current?.fitBounds(
+      [
+        [c.lat - s / 2, c.lng - s / 2],
+        [c.lat + s / 2, c.lng + s / 2],
+      ],
+      { animate: false },
+    );
+  };
+
   useEffect(() => {
     if (!box.current) return;
-    const m = L.map(box.current, { zoomControl: false, preferCanvas: true });
+    const m = L.map(box.current, { zoomControl: false, preferCanvas: true, minZoom: 3 });
     m.attributionControl.setPrefix(false);
     L.tileLayer(TILES, { maxZoom: 19, attribution: CREDIT }).addTo(m);
     layer.current = L.layerGroup().addTo(m);
@@ -65,7 +86,7 @@ export default function LooMap({
       const { lat, lng } = m.getCenter();
       latest.current.onCenterChange?.({ lat, lng });
     });
-    const resize = new ResizeObserver(() => m.invalidateSize());
+    const resize = new ResizeObserver(() => (owed.current ? goToCenter() : measure()));
     resize.observe(box.current);
     return () => {
       resize.disconnect();
@@ -74,16 +95,7 @@ export default function LooMap({
     };
   }, []);
 
-  useEffect(() => {
-    const { center: c, span: s } = latest.current;
-    map.current?.fitBounds(
-      [
-        [c.lat - s / 2, c.lng - s / 2],
-        [c.lat + s / 2, c.lng + s / 2],
-      ],
-      { animate: false },
-    );
-  }, [centerKey]);
+  useEffect(goToCenter, [centerKey]);
 
   useEffect(() => {
     const group = layer.current;

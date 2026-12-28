@@ -270,6 +270,77 @@ test('map places can be found by anyone and changed by no one', async () => {
   must(await admin.from('places').delete().like('city', 'Nowhere'));
 });
 
+test('you can delete a place you added until someone else uses it', async () => {
+  const [dee, eli, fay] = await Promise.all(['dee', 'eli', 'fay'].map(member));
+  const add = async (extra = {}) => {
+    const id = randomUUID();
+    must(await dee.api.from('bathrooms').insert({
+      id, venue: `Mine ${run}`, name: 'Main', place_type: 'cafe', city: 'Champaign', lat: 40.1, lng: -88.2, created_by: dee.id, ...extra,
+    }));
+    return id;
+  };
+  const drop = (who, id) => who.api.rpc('delete_bathroom', { p_id: id });
+  const exists = async (id) => must(await guest.from('bathrooms').select('id').eq('id', id)).length === 1;
+
+  const [mine, kept, shared, guided] = [await add(), await add(), await add(), await add()];
+  must(await rank(dee, kept, 'liked', 0));
+  must(await rank(dee, mine, 'liked', 0));
+  refused(await drop(eli, mine), "deleting someone else's place");
+  refused(await guest.rpc('delete_bathroom', { p_id: mine }), 'a guest deleting');
+  refused(await dee.api.from('bathrooms').delete().eq('id', mine).select(), 'deleting around the function');
+  must(await drop(dee, mine));
+  assert.equal(await exists(mine), false);
+  assert.deepEqual(await listOf(dee.api, dee.id, 'liked'), [{ bathroom_id: kept, position: 0 }]);
+  assert.deepEqual(must(await guest.from('removed_places').select('id').eq('id', mine)), []);
+  assert.equal((await drop(dee, mine)).error?.code, 'P0002');
+
+  must(await rank(eli, shared, 'fine', 0));
+  assert.equal((await drop(dee, shared)).error?.code, '55006');
+  must(await eli.api.from('guides').insert({ id: randomUUID(), owner_id: eli.id, title: 'Good', area: 'Here', stops: [{ bathroomId: guided, note: 'x' }] }));
+  assert.equal((await drop(dee, guided)).error?.code, '55006');
+  must(await eli.api.rpc('unrank_bathroom', { p_bathroom_id: shared }));
+  must(await drop(dee, shared));
+
+  // Being first to rank a place from the map doesn't make it yours.
+  const listed = randomUUID();
+  must(await admin.from('places').insert({ id: listed, name: `Listed ${run}`, search: `listed ${run}`, kind: 'cafe', city: 'Champaign', lat: 1, lng: 1, access: 'customers' }));
+  await add({ id: listed });
+  assert.equal((await drop(dee, listed)).error?.code, '42501');
+  assert.equal((await drop(dee, await add({ unconfirmed: true }))).error?.code, '42501');
+  const osm = `05300000-0001-8000-8000-${randomUUID().slice(-12)}`;
+  await add({ id: osm });
+  assert.equal((await drop(dee, osm)).error?.code, '42501');
+
+  // A moderator can, whoever has ranked it, and it stays down.
+  must(await admin.from('moderators').insert({ user_id: fay.id }));
+  must(await rank(eli, listed, 'fine', 0));
+  must(await drop(fay, listed));
+  assert.equal(await exists(listed), false);
+  assert.equal(must(await guest.from('removed_places').select('id').eq('id', listed)).length, 1);
+  assert.deepEqual(must(await guest.from('places').select('id').eq('id', listed)), []);
+});
+
+test('people can make their profile their own, and nobody else can', async () => {
+  const [gus, hal, ivy] = await Promise.all(['gus', 'hal', 'ivy'].map(member));
+  const edit = (who, id, row) => who.api.from('profiles').update(row).eq('id', id).select();
+  const look = { avatar_path: `${gus.id}/avatar-1.jpg`, color: 'sage', favorite_ids: places.slice(0, 3), bio: 'hello' };
+  must(await edit(gus, gus.id, look));
+  const [seen] = must(await hal.api.from('profiles').select('avatar_path, color, favorite_ids, bio').eq('id', gus.id));
+  assert.deepEqual(seen, look);
+  refused(await edit(hal, gus.id, { color: 'rose' }), "changing someone's color");
+  for (const bad of [{ avatar_path: `${hal.id}/x.jpg` }, { color: 'Not a color' }, { favorite_ids: [...places] }]) {
+    assert.equal((await edit(gus, gus.id, bad)).error?.code, '23514', JSON.stringify(bad));
+  }
+
+  // A reported photo reaches moderators, who can clear it without suspending anyone.
+  must(await admin.from('moderators').insert({ user_id: ivy.id }));
+  must(await hal.api.rpc('report_content', { p_type: 'profile', p_id: gus.id, p_reason: 'sexual', p_note: null }));
+  const report = must(await ivy.api.rpc('list_reports')).find((r) => r.target_id === gus.id);
+  assert.equal(report.photo_path, look.avatar_path);
+  must(await ivy.api.rpc('resolve_report', { p_type: 'profile', p_id: gus.id, p_outcome: 'removed' }));
+  assert.deepEqual(must(await gus.api.from('profiles').select('avatar_path, bio, color').eq('id', gus.id)), [{ avatar_path: null, bio: null, color: 'sage' }]);
+});
+
 test('deleting an account removes the person and their visits', async () => {
   must(await cat.api.rpc('delete_account'));
   assert.equal(must(await ana.api.from('profiles').select('id').eq('id', cat.id)).length, 0);

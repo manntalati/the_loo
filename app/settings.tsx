@@ -2,48 +2,21 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { ProfileFieldsForm, profileProblem } from '@/components/people/ProfileFields';
 import { Button } from '@/components/ui/Button';
-import { Field } from '@/components/ui/Field';
+import { ConfirmRow } from '@/components/ui/Confirm';
 import { Divider, LinkRow, Screen, Section } from '@/components/ui/Layout';
-import { Txt } from '@/components/ui/Txt';
 import { PLUS_PRICE } from '@/lib/billing';
 import { goHome } from '@/lib/navigation';
-import { useAppStore, type ProfileFields } from '@/store/AppStore';
-import { Space } from '@/theme';
+import { useAppStore } from '@/store/AppStore';
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const { meId, me, users, plusSince, saveProfile, hasServer, blocked, isModerator } = useAppStore();
-  const [fields, setFields] = useState<ProfileFields>({ name: me.name, handle: me.handle, city: me.city, bio: me.bio ?? '' });
-  const problem = profileProblem(fields, users, meId);
-  const changed =
-    fields.name !== me.name || fields.handle !== me.handle || fields.city !== me.city || fields.bio !== (me.bio ?? '');
+  const { me, plusSince, hasServer, blocked, isModerator } = useAppStore();
 
   return (
     <Screen>
-      <Section title="Your profile">
-        <ProfileFieldsForm value={{ ...fields }} onChange={(f) => setFields({ ...fields, ...f })} />
-        <Field label="Bio" value={fields.bio} onChangeText={(bio) => setFields({ ...fields, bio })} maxLength={120} multiline />
-        <Button
-          label={changed ? 'Save profile' : 'Saved'}
-          disabled={!changed || problem != null}
-          onPress={() =>
-            saveProfile({
-              name: fields.name.trim(),
-              handle: fields.handle,
-              city: fields.city.trim(),
-              bio: fields.bio?.trim() || undefined,
-            })
-          }
-        />
-        {changed && problem ? (
-          <Txt variant="meta" tone="danger">
-            {problem}
-          </Txt>
-        ) : null}
-      </Section>
       <View>
+        <LinkRow icon="person-circle-outline" title="Edit profile" detail={`@${me.handle}`} onPress={() => router.push('/edit-profile')} />
         <Divider />
         <LinkRow
           icon="key-outline"
@@ -70,7 +43,6 @@ export default function SettingsScreen() {
 function Account() {
   const router = useRouter();
   const { signOut, deleteAccount } = useAppStore();
-  const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const leave = async (how: () => Promise<boolean>) => {
@@ -82,19 +54,15 @@ function Account() {
 
   return (
     <Section title="Account">
-      <Button kind="outline" label="Sign out" busy={busy && !confirming} onPress={() => leave(signOut)} />
-      {confirming ? (
-        <Confirm
-          text="This erases your rankings, comments, guides and photos for good. Bathrooms you added stay on the map."
-          yes="Delete my account"
-          no="Keep my account"
-          busy={busy}
-          onYes={() => leave(deleteAccount)}
-          onNo={() => setConfirming(false)}
-        />
-      ) : (
-        <LinkRow icon="trash-outline" title="Delete account" danger onPress={() => setConfirming(true)} />
-      )}
+      <Button kind="outline" label="Sign out" busy={busy} onPress={() => leave(signOut)} />
+      <ConfirmRow
+        title="Delete account"
+        text="This erases your rankings, comments, guides and photos for good. Bathrooms you added stay on the map."
+        yes="Delete my account"
+        no="Keep my account"
+        busy={busy}
+        onYes={() => leave(deleteAccount)}
+      />
     </Section>
   );
 }
@@ -102,10 +70,12 @@ function Account() {
 function ResetDemo() {
   const router = useRouter();
   const { resetDemo } = useAppStore();
-  const [confirming, setConfirming] = useState(false);
 
-  return confirming ? (
-    <Confirm
+  return (
+    <ConfirmRow
+      icon="refresh"
+      title="Reset demo data"
+      detail="Everything here is stored only on this phone"
       text="Your rankings, guides and changes on this phone will be erased."
       yes="Reset demo data"
       no="Keep everything"
@@ -113,32 +83,6 @@ function ResetDemo() {
         resetDemo();
         router.back();
       }}
-      onNo={() => setConfirming(false)}
     />
-  ) : (
-    <LinkRow
-      icon="refresh"
-      title="Reset demo data"
-      detail="Everything here is stored only on this phone"
-      danger
-      onPress={() => setConfirming(true)}
-    />
-  );
-}
-
-function Confirm({ text, yes, no, busy, onYes, onNo }: {
-  text: string;
-  yes: string;
-  no: string;
-  busy?: boolean;
-  onYes: () => void;
-  onNo: () => void;
-}) {
-  return (
-    <View style={{ gap: Space.md }}>
-      <Txt accessibilityLiveRegion="polite">{text}</Txt>
-      <Button kind="danger" label={yes} busy={busy} onPress={onYes} />
-      <Button kind="outline" label={no} disabled={busy} onPress={onNo} />
-    </View>
   );
 }

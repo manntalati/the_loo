@@ -46,7 +46,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "The Loo lets you add a photo when you rank a bathroom."
+          "photosPermission": "The Loo lets you add photos to your profile and the bathrooms you rank."
         }
       ]
     ]

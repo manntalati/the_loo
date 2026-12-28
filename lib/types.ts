@@ -104,7 +104,14 @@ export interface User {
   handle: string;
   city: string;
   bio?: string;
+  avatarUri?: string;
+  /** A name from theme/profile.ts. */
+  color?: string;
+  /** Bathrooms they show off first, at most MAX_FAVORITES. */
+  favoriteIds?: string[];
 }
+
+export const MAX_FAVORITES = 3;
 
 export interface GuideStop {
   bathroomId: string;

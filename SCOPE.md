@@ -52,6 +52,7 @@ ringed map pin and an offer card people show at the counter.
 | Server | Supabase, with the rules in the database | The app's key is public, so the database has to be what says no. |
 | Privacy | Signed-out visitors never see who went where | Where someone uses the bathroom is personal. Members can see each other's visits. |
 | Theme | Light only for now | One theme done well first. |
+| Deleting places | Only your own, and only while nobody else has used it | Other people's rankings aren't yours to erase. Moderators can delete any. |
 
 ## Before launch
 
@@ -67,6 +68,10 @@ ringed map pin and an offer card people show at the counter.
    Restrooms for confirmed ones, move off the free map servers, and add a credits screen.
 5. **Business side.** Decide how to prove someone owns a place (approval is by hand
    today), set a price, and check Apple's rules on selling ads inside the app.
-6. **Load less.** The app downloads every bathroom and ranking when it opens. That's
-   fine for a few thousand. Past that, load by area (PostGIS) and page the feed.
+6. **Load less.** The place list scales: phones only ask for what's near, or what matches a
+   search. Activity doesn't. The app downloads every ranking, profile and comment when it
+   opens, about 370 bytes a ranking and one request per 1,000. At 40,000 rankings that
+   measured 41 requests and 17 MB. Before a few thousand rankings: have the database keep
+   each bathroom's score and count, send those with the places near you, page the feed, and
+   load a profile's list when it's opened.
 7. **Sign in with Apple.** Quicker than a password, and required if you add Google.

@@ -247,7 +247,16 @@ async function loadMember(userId: string): Promise<ServerState> {
     ]);
   const active = plus.find((p) => p.user_id === userId && new Date(p.active_until) > new Date());
   return {
-    users: profiles.map((p) => ({ id: p.id, name: p.name, handle: p.handle, city: p.city, bio: p.bio ?? undefined })),
+    users: profiles.map((p) => ({
+      id: p.id,
+      name: p.name,
+      handle: p.handle,
+      city: p.city,
+      bio: p.bio ?? undefined,
+      avatarUri: p.avatar_path ? photoUrl(p.avatar_path) : undefined,
+      color: p.color ?? undefined,
+      favoriteIds: p.favorite_ids ?? undefined,
+    })),
     bathrooms: bathrooms.map(toBathroom),
     promotions: promotions.map(toPromotion),
     removedPlaceIds: removed.map((r) => r.id),
@@ -304,8 +313,27 @@ const link = (name: string, row: Record<string, string>, on: boolean) =>
     : must(db().from(name).delete().match(row));
 
 export const createProfile = (user: User) => must(db().from('profiles').insert(user));
-export const updateProfile = ({ id, ...fields }: User) =>
-  must(db().from('profiles').update({ ...fields, bio: fields.bio ?? null }).eq('id', id));
+
+export type ProfileChanges = Partial<Omit<User, 'id'>>;
+
+/** Saves only the fields that are there. One set to undefined is cleared. */
+export async function updateProfile(id: string, { avatarUri, favoriteIds, ...plain }: ProfileChanges, before: User) {
+  // `plain` only has keys that were passed, since rest properties skip missing ones.
+  const row: Row = Object.fromEntries(Object.entries(plain).map(([key, value]) => [key, value ?? null]));
+  if (favoriteIds) row.favorite_ids = favoriteIds;
+  const newAvatar = avatarUri !== before.avatarUri;
+  if (newAvatar) {
+    row.avatar_path = avatarUri ? (photoPath(avatarUri) ?? (await uploadPhoto(id, 'avatar', avatarUri))) : null;
+  }
+  await must(db().from('profiles').update(row).eq('id', id));
+  if (newAvatar) await removePhoto(before.avatarUri);
+}
+
+/** Moderators can delete anything. Others, a place they added that nobody else has used. */
+export async function deleteBathroom(id: string, photoUris: string[]) {
+  await call('delete_bathroom', { p_id: id });
+  await Promise.all(photoUris.map(removePhoto));
+}
 
 /** Someone else may have added the same map place first. That's fine: theirs stays. */
 export const addBathroom = (b: Bathroom) =>
@@ -334,11 +362,11 @@ const PHOTO_TYPES: Record<string, string> = {
   'image/heic': 'heic',
 };
 
-async function uploadPhoto(userId: string, ratingId: string, uri: string): Promise<string> {
+async function uploadPhoto(userId: string, name: string, uri: string): Promise<string> {
   const file = await fetch(uri);
   const claimed = file.headers.get('content-type') ?? '';
   const contentType = PHOTO_TYPES[claimed] ? claimed : 'image/jpeg';
-  const path = `${userId}/${ratingId}-${Date.now()}.${PHOTO_TYPES[contentType]}`;
+  const path = `${userId}/${name}-${Date.now()}.${PHOTO_TYPES[contentType]}`;
   await must<unknown>(db().storage.from('photos').upload(path, await file.arrayBuffer(), { contentType }));
   return path;
 }

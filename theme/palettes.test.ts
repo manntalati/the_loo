@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { palettes, type Palette } from './palettes.ts';
+import { ON_DEEP, PROFILE_COLORS, profileColor } from './profile.ts';
 
 const luminance = (hex: string) => {
   const [r, g, b] = [1, 3, 5]
@@ -40,3 +41,15 @@ for (const [name, palette] of Object.entries(palettes)) {
     assert.deepEqual(failing, []);
   });
 }
+
+test('profile colors are readable', () => {
+  for (const [name, { cover, deep }] of Object.entries(PROFILE_COLORS)) {
+    assert.ok(contrast(ON_DEEP, deep) >= 4.5, `${name}: initials`);
+    assert.ok(contrast(deep, cover) >= 3, `${name}: icon on cover`);
+  }
+});
+
+test('a profile color is the one picked, or else always the same one', () => {
+  assert.equal(profileColor({ id: 'a', color: 'sage' }), 'sage');
+  assert.equal(profileColor({ id: 'abc' }), profileColor({ id: 'abc', color: 'from-a-newer-app' }));
+});

@@ -1,6 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import * as ImagePicker from 'expo-image-picker';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Image, Pressable, StyleSheet, View } from 'react-native';
@@ -19,6 +18,7 @@ import { AMENITY_TAGS, CONDITION_TAGS } from '@/constants/tags';
 import { FEATURED_CITIES, findCity, nearestCity } from '@/lib/cities';
 import { plural } from '@/lib/format';
 import { distanceMeters } from '@/lib/geo';
+import { choosePhoto, UNREADABLE_PHOTO } from '@/lib/photo';
 import { likelySame } from '@/lib/places';
 import { BUCKETS, answerSearch, flatten, nextOpponent, startSearch, type Answer, type Search } from '@/lib/ranking';
 import type { Bathroom, Bucket } from '@/lib/types';
@@ -76,6 +76,7 @@ export default function RankScreen() {
   const [conditions, setConditions] = useState<string[]>([]);
   const [caption, setCaption] = useState(previous?.caption ?? '');
   const [photoUri, setPhotoUri] = useState<string | undefined>(previous?.photoUri);
+  const [photoError, setPhotoError] = useState(false);
   const [withIds, setWithIds] = useState<string[]>([]);
 
   // Past answers are kept so "Undo" can step back through them.
@@ -157,8 +158,13 @@ export default function RankScreen() {
   };
 
   const pickPhoto = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.6 });
-    if (!result.canceled) setPhotoUri(result.assets[0].uri);
+    try {
+      const uri = await choosePhoto(1600);
+      if (uri) setPhotoUri(uri);
+      setPhotoError(false);
+    } catch {
+      setPhotoError(true);
+    }
   };
 
   const flip = (list: string[], id: string) =>
@@ -300,8 +306,8 @@ export default function RankScreen() {
         ) : (
           <View style={styles.tight}>
             <Button kind="outline" icon="image-outline" label="Add a photo" onPress={pickPhoto} />
-            <Txt variant="meta" tone="faint">
-              Only when it's empty. No people in the shot.
+            <Txt variant="meta" tone={photoError ? 'danger' : 'faint'} accessibilityLiveRegion="polite">
+              {photoError ? UNREADABLE_PHOTO : "Only when it's empty. No people in the shot."}
             </Txt>
           </View>
         )}

@@ -135,6 +135,7 @@ function Navigator() {
       <Stack.Screen name="leaderboard" options={{ title: 'Leaderboard' }} />
       <Stack.Screen name="codes" options={{ title: 'Door codes' }} />
       <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+      <Stack.Screen name="edit-profile" options={sheet('Edit profile')} />
       <Stack.Screen name="business/index" options={{ title: 'For businesses' }} />
     </Stack>
   );

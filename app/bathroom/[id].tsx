@@ -9,12 +9,14 @@ import { OfferCard } from '@/components/place/OfferCard';
 import { GuideCard } from '@/components/guide/GuideCard';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
+import { ConfirmRow } from '@/components/ui/Confirm';
 import { Divider, EmptyState, LinkRow, Screen, Section } from '@/components/ui/Layout';
 import { ScoreTile } from '@/components/ui/ScoreTile';
 import { Txt } from '@/components/ui/Txt';
 import { ACCESS, PLACE_TYPES } from '@/constants/places';
 import { amenityById, type IoniconName } from '@/constants/tags';
 import { formatScore, plural } from '@/lib/format';
+import { goHome } from '@/lib/navigation';
 import { isUnconfirmed } from '@/lib/places';
 import { isMapPlace } from '@/lib/restrooms';
 import { useBathroom } from '@/components/map/useMapPlaces';
@@ -52,6 +54,8 @@ export default function BathroomScreen() {
   const unconfirmed = isUnconfirmed(bathroom, stats.ratingCount);
   const saved = wantToGo.includes(id);
   const managed = managedIds.includes(id);
+  const mine = store.signedIn ? store.ratingBy(store.meId, id) : undefined;
+  const deletable = store.canDelete(bathroom);
 
   const openDirections = () => {
     if (promotion) countPromotion(promotion.id, 'directions');
@@ -205,6 +209,45 @@ export default function BathroomScreen() {
             detail="Wrong details, closed, or something worse"
             onPress={() => router.push({ pathname: '/report', params: { type: 'bathroom', id } })}
           />
+          {mine ? (
+            <>
+              <Divider />
+              <ConfirmRow
+                icon="remove-circle-outline"
+                title="Remove my ranking"
+                detail="Takes it off your list"
+                text="This also deletes your note, photo and any comments. The place stays on the map."
+                yes="Remove ranking"
+                no="Keep it"
+                onYes={() => store.removeRating(mine)}
+              />
+            </>
+          ) : null}
+          {deletable === 'yes' ? (
+            <>
+              <Divider />
+              <ConfirmRow
+                title="Delete this place"
+                detail={bathroom.createdBy === store.meId ? 'You added it' : 'You can as a moderator'}
+                text={
+                  stats.ratingCount > 0
+                    ? `This takes ${bathroom.venue} off the map for everyone, along with ${plural(stats.ratingCount, 'ranking')}. It can't be undone.`
+                    : `This takes ${bathroom.venue} off the map for everyone. It can't be undone.`
+                }
+                yes="Delete place"
+                no="Keep it"
+                onYes={() => {
+                  goHome(router);
+                  void store.deleteBathroom(id);
+                }}
+              />
+            </>
+          ) : null}
+          {deletable === 'used' ? (
+            <Txt variant="meta" tone="soft">
+              You added this place. Other people have ranked it since, so it can't be deleted.
+            </Txt>
+          ) : null}
         </View>
       </Screen>
     </>

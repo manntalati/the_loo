@@ -28,7 +28,8 @@ import {
 import { bestCode } from '@/lib/codes';
 import { emptyRanking, insertAt, removeFrom, scoresOf, tasteMatch } from '@/lib/ranking';
 import * as server from '@/lib/server';
-import type { ServerState } from '@/lib/server';
+import type { ProfileChanges, ServerState } from '@/lib/server';
+import { isMapPlace } from '@/lib/restrooms';
 import { mergePlaces } from '@/lib/places';
 import { hideContent } from '@/lib/visibility';
 import { supabase } from '@/lib/supabase';
@@ -131,6 +132,7 @@ const PROBLEMS: Record<string, string> = {
   // The database refused: the thing is gone or hidden, or the account can't do this.
   '42501': "You can't do that. It may have been taken down.",
   P0002: "That's already gone.",
+  '55006': "Other people have used this place, so it can't be deleted now.",
 };
 const problemText = (error: unknown) =>
   PROBLEMS[(error as { code?: string })?.code ?? ''] ?? "That didn't save. Check your connection and try again.";
@@ -464,6 +466,15 @@ function useStoreValue() {
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       ratingBy: (userId: string, bathroomId: string) =>
         state.ratings.find((r) => r.userId === userId && r.bathroomId === bathroomId),
+      /**
+       * Whether I can delete a place: 'used' when I added it but other people have ranked it
+       * since. Being first to rank a place from the map doesn't make it mine. The server checks.
+       */
+      canDelete: ({ id, createdBy, unconfirmed }: Bathroom): 'yes' | 'used' | 'no' => {
+        if (state.isModerator) return 'yes';
+        if (!meId || createdBy !== meId || unconfirmed || isMapPlace(id)) return 'no';
+        return state.ratings.some((r) => r.bathroomId === id && r.userId !== meId) ? 'used' : 'yes';
+      },
       isFollowing: (userId: string) => following.has(userId),
       followersOf: (userId: string) =>
         Object.keys(state.follows).filter((id) => state.follows[id].includes(userId)),
@@ -506,11 +517,16 @@ function useStoreValue() {
     };
 
     return {
-      saveProfile: (fields: ProfileFields) => {
+      /** Takes only what changed. Something set to undefined is cleared. */
+      saveProfile: (changes: ProfileChanges) => {
         const id = me();
+        const before = latest.current.users.find((u) => u.id === id) ?? NOBODY;
+        const next = { avatarUri: before.avatarUri, ...changes };
         return commit(
-          (s) => ({ onboarded: true, users: s.users.map((u) => (u.id === id ? { ...u, ...fields } : u)) }),
-          () => server.updateProfile({ id, ...fields }),
+          (s) => ({ onboarded: true, users: s.users.map((u) => (u.id === id ? { ...u, ...changes } : u)) }),
+          () => server.updateProfile(id, next, before),
+          // Swaps the photo on this phone for the uploaded one.
+          { reload: next.avatarUri !== before.avatarUri },
         );
       },
       skipOnboarding: () => replace({ ...latest.current, onboarded: true }),
@@ -530,6 +546,29 @@ function useStoreValue() {
           () => server.addBathroom(bathroom),
         );
         return bathroom;
+      },
+
+      /** Takes a place off the map for everyone. See `canDelete`. */
+      deleteBathroom: (id: string) => {
+        // A moderator may delete a map place nobody has used yet.
+        keep([id]);
+        const gone = latest.current.ratings.filter((r) => r.bathroomId === id);
+        const goneIds = new Set(gone.map((r) => r.id));
+        const others = <T extends { bathroomId: string }>(list: T[]) => list.filter((x) => x.bathroomId !== id);
+        return commit(
+          (s) => ({
+            bathrooms: s.bathrooms.filter((b) => b.id !== id),
+            mapPlaces: s.mapPlaces.filter((b) => b.id !== id),
+            removedPlaceIds: [...s.removedPlaceIds, id],
+            ratings: others(s.ratings),
+            rankings: Object.fromEntries(Object.entries(s.rankings).map(([who, r]) => [who, removeFrom(r, id)])),
+            comments: s.comments.filter((c) => !goneIds.has(c.ratingId)),
+            codes: others(s.codes),
+            promotions: others(s.promotions),
+            wantToGo: s.wantToGo.filter((x) => x !== id),
+          }),
+          () => server.deleteBathroom(id, gone.flatMap((r) => r.photoUri ?? [])),
+        );
       },
 
       /** Files a rating and its place in my ranking. Ranking somewhere twice replaces the first. */

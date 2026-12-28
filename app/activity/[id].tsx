@@ -6,6 +6,7 @@ import { ActivityCard } from '@/components/people/ActivityCard';
 import { ReportButton } from '@/components/people/ReportButton';
 import { PlaceRow } from '@/components/place/PlaceRow';
 import { Avatar } from '@/components/ui/Avatar';
+import { ConfirmRow } from '@/components/ui/Confirm';
 import { Button } from '@/components/ui/Button';
 import { Divider, EmptyState, LinkRow, Screen } from '@/components/ui/Layout';
 import { Txt } from '@/components/ui/Txt';
@@ -89,11 +90,12 @@ export default function ActivityScreen() {
               onPress={() => router.push({ pathname: '/rank', params: { bathroomId: place.id } })}
             />
             <Divider />
-            <LinkRow
-              icon="trash-outline"
+            <ConfirmRow
               title="Remove from my ranking"
-              danger
-              onPress={() => {
+              text="This also deletes your note, photo and any comments."
+              yes="Remove ranking"
+              no="Keep it"
+              onYes={() => {
                 router.back();
                 removeRating(rating);
               }}

@@ -19,11 +19,11 @@ const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISO
 
 export const seedUsers = (): User[] => [
   { id: ME, name: 'You', handle: 'you', city: 'Champaign' },
-  { id: 'u-alex', name: 'Alex Moreno', handle: 'alexm', city: 'Champaign', bio: 'Will walk four blocks for a good hand dryer.' },
+  { id: 'u-alex', name: 'Alex Moreno', handle: 'alexm', city: 'Champaign', bio: 'Will walk four blocks for a good hand dryer.', color: 'sage', favoriteIds: ['b-krannert', 'b-prairie', 'b-union'] },
   { id: 'u-priya', name: 'Priya Raman', handle: 'priyar', city: 'Champaign', bio: 'Engineering campus correspondent.' },
-  { id: 'u-jordan', name: 'Jordan Ellis', handle: 'jellis', city: 'Chicago', bio: 'Theaters, hotels, anywhere with marble.' },
+  { id: 'u-jordan', name: 'Jordan Ellis', handle: 'jellis', city: 'Chicago', bio: 'Theaters, hotels, anywhere with marble.', color: 'lilac' },
   { id: 'u-sam', name: 'Sam Okafor', handle: 'samo', city: 'New York', bio: 'Two kids. I know every changing table in Midtown.' },
-  { id: 'u-mei', name: 'Mei Tanaka', handle: 'meit', city: 'San Francisco', bio: 'Bidet or bust.' },
+  { id: 'u-mei', name: 'Mei Tanaka', handle: 'meit', city: 'San Francisco', bio: 'Bidet or bust.', color: 'sky' },
   { id: 'u-theo', name: 'Theo Lindqvist', handle: 'theol', city: 'Chicago' },
 ];
 

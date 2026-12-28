@@ -15,8 +15,20 @@ npx expo start
 ```
 
 Scan the QR code with your iPhone camera. Your phone and computer need to be on
-the same Wi-Fi. If nothing happens, some networks (campus Wi-Fi especially) keep devices
-apart: try `npx expo start --tunnel`.
+the same Wi-Fi.
+
+**"The request timed out"** means your phone can't reach your computer. Campus and office
+Wi-Fi often keep devices apart. Go through the internet instead, which works on any
+network but reloads more slowly. It needs a free Expo account:
+
+```sh
+npx expo login
+npm run phone
+```
+
+If you're on home Wi-Fi, first check that Expo Go is allowed under Settings, Privacy &
+Security, Local Network on the iPhone, that any VPN is off, and that your computer's
+firewall lets Node accept connections.
 
 `npm run web` opens it in a browser instead.
 
@@ -57,7 +69,8 @@ already handles it.
 **Running it day to day**, in the Supabase table editor:
 
 - Make yourself a moderator: add a row to `moderators` with your id from `profiles`.
-  Restart the app, and Settings shows a Reports screen.
+  Restart the app, and Settings shows a Reports screen. You can also delete any place from
+  its page. Everyone else can only delete ones they added that nobody else has used.
 - Approve a business: change `status` to `approved` in `business_claims`.
 - Stop giving Plus away: turn off `free_plus_preview` in `app_settings`.
 
@@ -94,7 +107,8 @@ npm run test:server
 | Guides | `app/(tabs)/guides.tsx`, `app/guide` |
 | The Loo Plus and door codes | `app/plus.tsx`, `app/codes.tsx`, `lib/codes.ts`, `lib/billing.ts` |
 | Business promotions | `app/business` |
-| Sign in, sign up, profile | `app/welcome.tsx`, `app/sign-in.tsx`, `app/finish-profile.tsx`, `lib/auth.ts` |
+| Sign in, sign up | `app/welcome.tsx`, `app/sign-in.tsx`, `app/finish-profile.tsx`, `lib/auth.ts` |
+| Profiles: photo, color, favorites | `app/edit-profile.tsx`, `components/people/ProfileView.tsx`, `theme/profile.ts` |
 | Reporting, blocking, moderation | `app/report.tsx`, `app/blocked.tsx`, `app/reports.tsx`, `lib/visibility.ts` |
 | App state, and saving it | `store/AppStore.tsx`, `lib/server.ts` |
 | Database, and who can do what | `supabase/migrations` |

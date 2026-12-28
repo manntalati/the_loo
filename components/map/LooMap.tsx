@@ -60,15 +60,24 @@ export default function LooMap({
   const target = useRef(region);
   target.current = region;
 
-  useEffect(() => {
-    ref.current?.animateToRegion(target.current, 400);
-  }, [centerKey]);
+  // A map that's hidden has no size to zoom to, so it moves once it's showing.
+  const showing = useRef(false);
+  const owed = useRef(false);
+  const goToCenter = () => {
+    owed.current = !showing.current;
+    if (showing.current) ref.current?.animateToRegion(target.current, 400);
+  };
+  useEffect(goToCenter, [centerKey]);
 
   return (
     <MapView
       ref={ref}
       style={StyleSheet.absoluteFill}
       initialRegion={region}
+      onLayout={({ nativeEvent: { layout } }) => {
+        showing.current = layout.width > 0 && layout.height > 0;
+        if (owed.current) goToCenter();
+      }}
       showsUserLocation={showsUserLocation}
       showsPointsOfInterests={false}
       onPress={(e) => {

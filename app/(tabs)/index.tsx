@@ -17,6 +17,7 @@ import { useLocation } from '@/store/LocationContext';
 import { Colors, Font, Radius, Space } from '@/theme';
 
 const HERE = 'Near me';
+const THIS_AREA = 'This area';
 
 /** The home screen: what's around, or search results once someone taps the search box. */
 export default function NearbyScreen() {
@@ -32,6 +33,7 @@ export default function NearbyScreen() {
   const [kinds, setKinds] = useState<ReadonlySet<PlaceType>>(new Set<PlaceType>());
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
+  const [moves, setMoves] = useState(0);
 
   useEffect(() => {
     locate();
@@ -57,10 +59,19 @@ export default function NearbyScreen() {
       // Tapping the chip for a looked-up place again shouldn't lose where it is.
       if (at || name !== area) setSpot(at ?? null);
       setArea(name);
+      // Even for the same place again, in case the map has been dragged away from it.
+      setMoves((n) => n + 1);
       stopSearching();
     },
     [area, locate, stopSearching],
   );
+  /** Looks around wherever the map has been dragged to, and leaves the map alone. */
+  const searchHere = useCallback((at: LatLng) => {
+    setSpot(at);
+    setArea(THIS_AREA);
+  }, []);
+  const mapKey = useRef('');
+  if (area !== THIS_AREA) mapKey.current = `${shownArea}-${usingLocation}-${moves}`;
 
   return (
     <View style={styles.screen}>
@@ -109,10 +120,11 @@ export default function NearbyScreen() {
           origin={origin}
           settled={area !== HERE || usingLocation || status === 'unavailable'}
           showsUserLocation={status === 'granted'}
-          mapKey={`${shownArea}-${usingLocation}`}
+          mapKey={mapKey.current}
           kinds={kinds}
           onKinds={setKinds}
           onArea={goTo}
+          onSearchHere={searchHere}
         />
       </View>
       {searching ? (

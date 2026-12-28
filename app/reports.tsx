@@ -107,10 +107,18 @@ function ReportCard({ report, onResolve }: { report: OpenReport; onResolve: (r: 
         <>
           <View style={styles.actions}>
             <Button kind="outline" label="Leave it up" disabled={busy} onPress={() => act('dismissed')} style={styles.flex} />
-            {report.type === 'profile' ? null : (
-              <Button label={`Remove ${label}`} disabled={busy} onPress={() => act('removed')} style={styles.flex} />
-            )}
+            <Button
+              label={report.type === 'profile' ? 'Clear it' : 'Remove it'}
+              disabled={busy}
+              onPress={() => act('removed')}
+              style={styles.flex}
+            />
           </View>
+          {report.type === 'profile' ? (
+            <Txt variant="meta" tone="soft">
+              Clearing takes off their photo and bio.
+            </Txt>
+          ) : null}
           {/* Whoever added a bathroom may not be the problem with it. */}
           {report.author && report.type !== 'bathroom' ? (
             <Button kind="outline" label="Suspend account" disabled={busy} onPress={() => setConfirming(true)} />

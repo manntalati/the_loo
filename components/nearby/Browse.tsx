@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { memo, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { FlatList, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -28,6 +28,8 @@ const NEARBY_RADIUS_M = 40_000;
 const DECENT_SCORE = 5;
 /** More than this and the map is all pins. */
 const MAX_PINS = 100;
+/** Drag the map further than this and it offers to look there. */
+const MOVED_M = 1000;
 
 type Sort = 'closest' | 'best';
 
@@ -45,6 +47,7 @@ interface BrowseProps {
   kinds: ReadonlySet<PlaceType>;
   onKinds: (kinds: ReadonlySet<PlaceType>) => void;
   onArea: (name: string) => void;
+  onSearchHere: (at: LatLng) => void;
 }
 
 /** The map and list around one spot. Memoized, so typing in the search box never redraws it. */
@@ -59,6 +62,7 @@ export const Browse = memo(function Browse({
   kinds,
   onKinds,
   onArea,
+  onSearchHere,
 }: BrowseProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -68,6 +72,9 @@ export const Browse = memo(function Browse({
   const [bigMap, setBigMap] = useState(false);
   const [picking, setPicking] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** The middle of the map, once it has been dragged. */
+  const [middle, setMiddle] = useState<LatLng | null>(null);
+  useEffect(() => setMiddle(null), [mapKey]);
   const refreshControl = usePullToRefresh();
   const map = useMapPlaces(settled ? origin : null);
   usePlacesOfKind(settled ? origin : null, kinds);
@@ -153,9 +160,10 @@ export const Browse = memo(function Browse({
           center={origin}
           centerKey={mapKey}
           pins={pins}
-          span={0.016}
+          span={0.012}
           selectedId={selectedId}
           onSelect={setSelectedId}
+          onCenterChange={setMiddle}
           showsUserLocation={showsUserLocation}
         />
         <Pressable
@@ -166,6 +174,18 @@ export const Browse = memo(function Browse({
         >
           <Ionicons name={bigMap ? 'list' : 'expand'} size={20} color={Colors.primaryText} />
         </Pressable>
+        {middle && distanceMeters(middle, origin) > MOVED_M ? (
+          <Button
+            small
+            icon="search"
+            label="Search this area"
+            style={styles.searchHere}
+            onPress={() => {
+              setSelectedId(null);
+              onSearchHere(middle);
+            }}
+          />
+        ) : null}
         {selected ? (
           <View style={styles.preview}>
             <PlaceRow bathroom={selected.bathroom} distanceM={selected.distanceM} />
@@ -302,6 +322,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.line,
   },
+  searchHere: { position: 'absolute', top: Space.md, alignSelf: 'center' },
   preview: {
     position: 'absolute',
     left: Space.md,
