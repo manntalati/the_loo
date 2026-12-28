@@ -8,7 +8,9 @@ import { Colors, scoreTone } from '@/theme';
 
 import 'leaflet/dist/leaflet.css';
 
-const TILES = 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
+// CARTO serves placeholder tiles without a key. Keys are free at carto.com/basemaps/apikey.
+const KEY = process.env.EXPO_PUBLIC_CARTO_KEY?.trim();
+const TILES = `https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png${KEY ? `?key=${encodeURIComponent(KEY)}` : ''}`;
 const CREDIT = '&copy; OpenStreetMap contributors &copy; CARTO';
 
 /** The same tile the phone map draws, as HTML. Only ever holds a formatted number. */

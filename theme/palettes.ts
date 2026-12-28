@@ -137,4 +137,104 @@ const wayfinder: Palette = {
   danger: '#B42318',
 };
 
-export const palettes = { cobalt, gallery, tangerine, wayfinder };
+/** Soft peach on cream, with sage for offers. */
+const peach: Palette = {
+  background: '#FFFAF5',
+  surface: '#FFFFFF',
+  sunken: '#FBF0E8',
+  line: '#F2E0D4',
+  ink: '#3A2019',
+  inkSoft: '#6E5046',
+  inkFaint: '#7C5F54',
+  primary: '#FFAD8C',
+  onPrimary: '#3A1A10',
+  onPrimarySoft: '#5A2C1C',
+  primaryLine: '#E88B66',
+  primaryText: '#A8431F',
+  mid: '#FFC6AD',
+  onMid: '#3A1A10',
+  tint: '#FFDFD0',
+  low: '#F1E9E3',
+  tintWash: '#FFF0E8',
+  promo: '#CBE0BE',
+  promoWash: '#F1F7EC',
+  onPromo: '#2F4A24',
+  danger: '#A3123A',
+};
+
+/** Dusty pink on warm white, with butter for offers. */
+const rose: Palette = {
+  background: '#FFFAF9',
+  surface: '#FFFFFF',
+  sunken: '#FAF0EF',
+  line: '#F2E0E0',
+  ink: '#3B1C26',
+  inkSoft: '#6F4D58',
+  inkFaint: '#7D5C66',
+  primary: '#F4A9B8',
+  onPrimary: '#3B1420',
+  onPrimarySoft: '#5C2434',
+  primaryLine: '#DD8598',
+  primaryText: '#A5324F',
+  mid: '#F8C4CE',
+  onMid: '#3B1420',
+  tint: '#FBDEE4',
+  low: '#F0E8E8',
+  tintWash: '#FEF0F2',
+  promo: '#FBE09B',
+  promoWash: '#FFF9E8',
+  onPromo: '#5C4300',
+  danger: '#A61B1B',
+};
+
+/** Butter yellow on cream, with lilac for offers. */
+const butter: Palette = {
+  background: '#FFFCF4',
+  surface: '#FFFFFF',
+  sunken: '#FAF4E4',
+  line: '#F0E6CC',
+  ink: '#33270F',
+  inkSoft: '#645533',
+  inkFaint: '#736340',
+  primary: '#FFD97D',
+  onPrimary: '#33270F',
+  onPrimarySoft: '#57441A',
+  primaryLine: '#E3B54A',
+  primaryText: '#7A5400',
+  mid: '#FFE5A6',
+  onMid: '#33270F',
+  tint: '#FFF0CB',
+  low: '#EFEAE0',
+  tintWash: '#FFF8E6',
+  promo: '#DACCF7',
+  promoWash: '#F6F1FE',
+  onPromo: '#432C7A',
+  danger: '#B42318',
+};
+
+/** Lilac on warm white, with peach for offers. */
+const lilac: Palette = {
+  background: '#FDFAF8',
+  surface: '#FFFFFF',
+  sunken: '#F5F0F6',
+  line: '#E8DFEC',
+  ink: '#2B1F42',
+  inkSoft: '#5B4D73',
+  inkFaint: '#695B80',
+  primary: '#C3AEF2',
+  onPrimary: '#241540',
+  onPrimarySoft: '#41306B',
+  primaryLine: '#A189DC',
+  primaryText: '#5F42AD',
+  mid: '#D6C7F7',
+  onMid: '#241540',
+  tint: '#E9E0FB',
+  low: '#ECE8EE',
+  tintWash: '#F5F0FE',
+  promo: '#FFCDB2',
+  promoWash: '#FFF4ED',
+  onPromo: '#7A3110',
+  danger: '#B42318',
+};
+
+export const palettes = { cobalt, gallery, tangerine, wayfinder, peach, rose, butter, lilac };
