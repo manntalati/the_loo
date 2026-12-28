@@ -117,6 +117,7 @@ export function usePlaceSearch(query: string, near?: LatLng, limit = 40) {
   const { lat, lng } = near ?? location ?? findCity(me.city) ?? findCity(FEATURED_CITIES[0])!;
   const [remote, setRemote] = useState<Bathroom[]>([]);
   const [searching, setSearching] = useState(false);
+  const [failed, setFailed] = useState(false);
   // Lets the letters appear first when a phone can't keep up.
   const q = useDeferredValue(fold(query));
 
@@ -124,12 +125,15 @@ export function usePlaceSearch(query: string, near?: LatLng, limit = 40) {
     if (!hasServer || q.length < 3) return setSearching(false);
     let stale = false;
     setSearching(true);
+    setFailed(false);
+    const look = () => searchPlaces(q, { lat, lng });
     const timer = setTimeout(() => {
-      searchPlaces(q, { lat, lng })
+      look()
+        .catch(() => (stale ? [] : look()))
         .then(
           (found) => !stale && setRemote((before) => [...found, ...before.filter((b) => !found.some((f) => f.id === b.id))].slice(0, 200)),
           // Offline, search still covers what's already on the phone.
-          () => {},
+          () => !stale && setFailed(true),
         )
         .finally(() => !stale && setSearching(false));
     }, SEARCH_DELAY_MS);
@@ -142,5 +146,5 @@ export function usePlaceSearch(query: string, near?: LatLng, limit = 40) {
   const index = useMemo(() => indexPlaces(mergePlaces(bathrooms, remote, [])), [bathrooms, remote]);
   const results = useMemo(() => (q ? matchPlaces(index, q, { lat, lng }, limit) : []), [index, q, lat, lng, limit]);
   // Until the first letters are looked up there are no results, which isn't the same as none.
-  return { results: q ? results : null, searching: searching || q !== fold(query) };
+  return { results: q ? results : null, searching: searching || q !== fold(query), failed };
 }

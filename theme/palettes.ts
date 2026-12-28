@@ -237,4 +237,79 @@ const lilac: Palette = {
   danger: '#B42318',
 };
 
-export const palettes = { cobalt, gallery, tangerine, wayfinder, peach, rose, butter, lilac };
+/** Milk-coffee brown on light tan, with sage for offers. */
+const latte: Palette = {
+  background: '#F8F0E4',
+  surface: '#FFFBF5',
+  sunken: '#EFE3D2',
+  line: '#E2D2BC',
+  ink: '#33231A',
+  inkSoft: '#5F4A3C',
+  inkFaint: '#6B5545',
+  primary: '#8A5A3B',
+  onPrimary: '#FFF8EF',
+  onPrimarySoft: '#FBEBDA',
+  primaryLine: '#A9785A',
+  primaryText: '#7A4A2C',
+  mid: '#C99B76',
+  onMid: '#2B1A10',
+  tint: '#E8CFB6',
+  low: '#E4DACC',
+  tintWash: '#F5E7D6',
+  promo: '#C9D8B6',
+  promoWash: '#EFF3E4',
+  onPromo: '#35491F',
+  danger: '#A3221C',
+};
+
+/** Dark chocolate on tan, with dusty pink for offers. */
+const mocha: Palette = {
+  background: '#F1E6D6',
+  surface: '#FBF5EB',
+  sunken: '#E7D8C3',
+  line: '#D8C5AB',
+  ink: '#2A1A13',
+  inkSoft: '#543F33',
+  inkFaint: '#604A3D',
+  primary: '#573628',
+  onPrimary: '#FBF1E3',
+  onPrimarySoft: '#E9D5C0',
+  primaryLine: '#7D5747',
+  primaryText: '#5E3827',
+  mid: '#A67B5F',
+  onMid: '#1D0F09',
+  tint: '#DCC1A4',
+  low: '#DACDBB',
+  tintWash: '#EDDCC6',
+  promo: '#EDC3BC',
+  promoWash: '#F9E9E4',
+  onPromo: '#6E2A22',
+  danger: '#981B1B',
+};
+
+/** Pastel caramel on the lightest tan, with sage for offers. */
+const caramel: Palette = {
+  background: '#FBF5EB',
+  surface: '#FFFDF9',
+  sunken: '#F3E9DA',
+  line: '#E8DAC5',
+  ink: '#38261A',
+  inkSoft: '#665040',
+  inkFaint: '#735C4A',
+  primary: '#DDAF82',
+  onPrimary: '#35200F',
+  onPrimarySoft: '#4C301B',
+  primaryLine: '#C08E5E',
+  primaryText: '#83501F',
+  mid: '#E8C7A3',
+  onMid: '#35200F',
+  tint: '#F2DDC4',
+  low: '#EAE2D6',
+  tintWash: '#F9EDDD',
+  promo: '#CBDDBC',
+  promoWash: '#F1F6EA',
+  onPromo: '#33491F',
+  danger: '#A8231D',
+};
+
+export const palettes = { cobalt, gallery, tangerine, wayfinder, peach, rose, butter, lilac, latte, mocha, caramel };

@@ -242,14 +242,19 @@ test('map places can be found by anyone and changed by no one', async () => {
   const spot = { p_lat: -60, p_lng: 170 };
   const rows = [
     { id: crypto.randomUUID(), name: `Café Ünder_${run}`, search: `cafe under_${run}`, kind: 'cafe', access: 'customers', street: '1 Ice St', city: 'Nowhere', lat: -60.001, lng: 170 },
-    { id: crypto.randomUUID(), name: `Polar Gas ${run}`, search: `polar gas ${run}`, kind: 'gas', access: 'customers', street: '', city: 'Nowhere', lat: -60.01, lng: 170 },
-    { id: crypto.randomUUID(), name: `Far Gas ${run}`, search: `far gas ${run}`, kind: 'gas', access: 'customers', street: '', city: 'Nowhere', lat: -62, lng: 170 },
+    { id: crypto.randomUUID(), name: `Polar Gas ${run}`, search: `polar gas ${run} nowhere`, kind: 'gas', access: 'customers', street: '', city: 'Nowhere', lat: -60.01, lng: 170 },
+    { id: crypto.randomUUID(), name: `Far Gas ${run}`, search: `far gas ${run} nowhere`, kind: 'gas', access: 'customers', street: '', city: 'Nowhere', lat: -62, lng: 170 },
   ];
   must(await admin.from('places').insert(rows));
   const names = (list) => list.map((p) => p.name);
   assert.deepEqual(names(must(await guest.rpc('places_near', spot))), [rows[0].name, rows[1].name]);
   assert.deepEqual(names(must(await guest.rpc('search_places', { ...spot, p_query: `gas ${run}` }))), [rows[1].name, rows[2].name]);
   // % and _ are just characters in a search.
+  // Words in any order, and only places that have all of them.
+  assert.deepEqual(names(must(await guest.rpc('search_places', { ...spot, p_query: `nowhere ${run} gas` }))), [rows[1].name, rows[2].name]);
+  assert.equal(must(await guest.rpc('search_places', { ...spot, p_query: `gas ${run} elsewhere` })).length, 0);
+  assert.deepEqual(names(must(await guest.rpc('places_near', { ...spot, p_kinds: ['gas'] }))), [rows[1].name]);
+  assert.equal(must(await guest.rpc('places_near', { ...spot, p_kinds: ['nightclub'] })).length, 0);
   assert.equal(must(await guest.rpc('search_places', { ...spot, p_query: `under_${run}` })).length, 1);
   assert.equal(must(await guest.rpc('search_places', { ...spot, p_query: `under%${run}` })).length, 0);
   refused(await ana.api.from('places').update({ name: 'Mine' }).eq('id', rows[0].id).select(), 'editing the list');

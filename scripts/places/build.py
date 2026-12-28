@@ -127,6 +127,24 @@ def quota(kind, city, position):
     return math.ceil(KINDS[kind][1] * scale)
 
 
+def radius(city, position):
+    """How far out a city's list goes, in km."""
+    return 18 if position < BIGGEST else 14 if city[4] or city[0] in DESTINATIONS else 10
+
+
+def km(lat, lng, city):
+    return math.hypot((lat - city[2]) * 111, (lng - city[3]) * 111 * math.cos(math.radians(city[2])))
+
+
+def neighbors(cities):
+    """For each city, the ones it overlaps, with how far each reaches."""
+    reach = [radius(c, i) for i, c in enumerate(cities)]
+    return {
+        c[0]: [(o, reach[j]) for j, o in enumerate(cities) if j != i and abs(o[2] - c[2]) < 0.4 and km(o[2], o[3], c) < reach[i] + reach[j]]
+        for i, c in enumerate(cities)
+    }
+
+
 def open_places():
     proxy = os.environ.get("HTTPS_PROXY")
     options = {"proxy_options": proxy} if proxy else {}
@@ -137,9 +155,9 @@ def open_places():
     return ds.dataset(path, filesystem=s3, format="parquet")
 
 
-def city_places(places, city, position, well_known):
-    name, _, lat, lng, full = city
-    radius_km = 18 if position < BIGGEST else 14 if full or name in DESTINATIONS else 10
+def city_places(places, city, position, well_known, nearby):
+    name, _, lat, lng, _ = city
+    radius_km = radius(city, position)
     dlat = radius_km / 111
     dlng = dlat / math.cos(math.radians(lat))
     box = pc.field("bbox", "xmin"), pc.field("bbox", "ymin")
@@ -174,8 +192,9 @@ def city_places(places, city, position, well_known):
             continue
         # Show both names where the local one can't be read by everyone.
         label = title if key or not english or english == title else f"{english} ({title})"
-        away = math.hypot((y - lat) * 111, (x - lng) * 111 * math.cos(math.radians(lat)))
-        if away > radius_km:
+        away = km(y, x, city)
+        # Twin towns split places by whichever is closer, so each gets a full list.
+        if away > radius_km or any(km(y, x, other) < min(away, reach) for other, reach in nearby):
             continue
         by_kind[kind].append((not famous, -(confidence + 0.03 * contacts - 0.02 * away), pid, label.strip()[:100], kind, street.strip()[:100], round(y, 5), round(x, 5), key))
 
@@ -199,14 +218,17 @@ def main():
     cities = json.loads((ROOT / "constants/cities.json").read_text())
     well_known = json.loads((Path(__file__).parent / "well-known.json").read_text())
     only = set(sys.argv[1:])
+    nearby = neighbors(cities)
     cities = [(i, c) for i, c in enumerate(cities) if not only or c[0] in only]
     places = open_places()
 
     def run(numbered):
         position, city = numbered
+        # Champaign's famous spots include a few that are really in Urbana.
+        famous = [n for c in [city, *(o for o, _ in nearby[city[0]])] for n in well_known.get(c[0], [])]
         for attempt in range(3):
             try:
-                return city, city_places(places, city, position, well_known.get(city[0], []))
+                return city, city_places(places, city, position, famous, nearby[city[0]])
             except OSError as error:
                 last = error
         raise last
@@ -214,7 +236,7 @@ def main():
     rows, seen = [], set()
     with ThreadPoolExecutor(4) as pool:
         for city, (chosen, famous) in pool.map(run, cities):
-            # Neighboring cities overlap. The bigger one, which comes first, keeps the place.
+            # A place exactly between two cities would come up in both.
             fresh = [r for r in chosen if r[0] not in seen]
             seen.update(r[0] for r in fresh)
             rows += fresh

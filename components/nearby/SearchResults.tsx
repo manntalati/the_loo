@@ -32,7 +32,7 @@ const matchingTypes = (query: string) => {
 export function SearchResults({ query, origin, onCity, onType }: SearchResultsProps) {
   const router = useRouter();
   const { addMapPlaces } = useAppStore();
-  const { results: found, searching } = usePlaceSearch(query, origin);
+  const { results: found, searching, failed } = usePlaceSearch(query, origin);
   const results = found ?? [];
   const [notFound, setNotFound] = useState<string | null>(null);
   const typed = query.trim();
@@ -101,6 +101,8 @@ export function SearchResults({ query, origin, onCity, onType }: SearchResultsPr
           <Txt tone="soft" accessibilityLiveRegion="polite" style={styles.note}>
             Searching…
           </Txt>
+        ) : failed ? (
+          <EmptyState title="Couldn't search every place" body="Check your connection, then try again." />
         ) : (
           <EmptyState title="Not on the map yet" body="Check the spelling, or add it yourself." action={{ label: 'Add a bathroom', onPress: add }} />
         )

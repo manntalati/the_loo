@@ -56,12 +56,10 @@ language plpgsql stable set search_path = '' as $$
 declare
   v_query text := replace(replace(replace(btrim(p_query), '\', '\\'), '%', '\%'), '_', '\_');
   v_words text[];
-  v_longest text;
 begin
-  select array_agg('%' || w || '%'), (array_agg('%' || w || '%' order by char_length(w) desc))[1]
-    into v_words, v_longest
+  select array_agg('%' || w || '%' order by char_length(w) desc) into v_words
     from regexp_split_to_table(v_query, '\s+') w where w <> '';
-  if char_length(btrim(p_query)) < 3 or char_length(v_longest) < 5 then return; end if;
+  if char_length(btrim(p_query)) < 3 or char_length(v_words[1]) < 5 then return; end if;
 
   return query
     select p.* from public.places p
@@ -78,9 +76,17 @@ begin
                     and p_lng + 0.45 / greatest(cos(radians(p_lat)), 0.05)
       and p.search like all (v_words) limit 10) near) < 10 then
     return query
-      select p.* from public.places p
-      where p.search like v_longest and p.search like all (v_words)
-        and not (p.lat between p_lat - 0.45 and p_lat + 0.45
+      select p.* from (
+        -- Naming the longest words one by one lets the index narrow by all of them. The cap
+        -- keeps a vague word, with thousands of matches, from reading every one.
+        select * from public.places
+        where search like v_words[1]
+          and search like coalesce(v_words[2], v_words[1])
+          and search like coalesce(v_words[3], v_words[1])
+          and search like all (v_words)
+        limit 1000
+      ) p
+      where not (p.lat between p_lat - 0.45 and p_lat + 0.45
           and p.lng between p_lng - 0.45 / greatest(cos(radians(p_lat)), 0.05)
                         and p_lng + 0.45 / greatest(cos(radians(p_lat)), 0.05))
       order by p.search like v_query || '%' desc, power(p.lat - p_lat, 2) + power((p.lng - p_lng) * cos(radians(p_lat)), 2)
