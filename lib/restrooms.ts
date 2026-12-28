@@ -13,16 +13,34 @@ const OVERPASS_ENDPOINTS = [
 
 const DEFAULT_RADIUS_M = 3000;
 const MAX_RESULTS = 80;
-/** Places that usually have a bathroom, and what we call them. */
-const VENUES: Record<string, PlaceType> = {
-  fuel: 'gas',
-  restaurant: 'restaurant',
-  fast_food: 'restaurant',
-  cafe: 'cafe',
-  library: 'library',
+/** OpenStreetMap tags for places that usually have a bathroom, and what we call them. */
+const VENUES: Record<string, Record<string, PlaceType>> = {
+  amenity: {
+    restaurant: 'restaurant', food_court: 'fastfood', fast_food: 'fastfood', cafe: 'cafe', ice_cream: 'dessert',
+    bar: 'bar', pub: 'pub', biergarten: 'brewery', nightclub: 'club', fuel: 'gas',
+    marketplace: 'market', pharmacy: 'pharmacy', bus_station: 'transit', ferry_terminal: 'transit',
+    cinema: 'cinema', theatre: 'theater', music_venue: 'music', casino: 'casino', events_venue: 'venue',
+    library: 'library', community_centre: 'community', townhall: 'government', courthouse: 'government',
+    hospital: 'hospital', university: 'campus', college: 'campus', place_of_worship: 'worship',
+  },
+  highway: { rest_area: 'reststop', services: 'reststop' },
+  shop: { convenience: 'convenience', mall: 'mall', department_store: 'department', supermarket: 'grocery', bakery: 'dessert' },
+  tourism: { hotel: 'hotel', motel: 'hotel', hostel: 'hotel', camp_site: 'campground', museum: 'museum', zoo: 'attraction', aquarium: 'attraction', theme_park: 'attraction' },
+  railway: { station: 'transit' },
+  aeroway: { aerodrome: 'airport' },
+  craft: { brewery: 'brewery', winery: 'brewery' },
+  leisure: { stadium: 'stadium', bowling_alley: 'arcade', amusement_arcade: 'arcade', fitness_centre: 'gym', sports_centre: 'sports', water_park: 'attraction' },
 };
+const PUBLIC_TYPES = new Set<PlaceType>(['library', 'transit', 'airport', 'reststop', 'mall', 'market', 'community', 'government', 'hospital', 'campus', 'worship']);
+
+function venueType(tags: Record<string, string>): PlaceType | undefined {
+  for (const key in VENUES) {
+    const type = VENUES[key][tags[key]];
+    if (type) return type;
+  }
+}
 const VENUE_RADIUS_M = 2000;
-const MAX_VENUES = 150;
+const MAX_VENUES = 300;
 const REQUEST_TIMEOUT_MS = 20000;
 
 export interface OverpassElement {
@@ -108,10 +126,10 @@ export function elementToBathroom(el: OverpassElement, area: string): Bathroom |
   const tags = el.tags ?? {};
   if (el.type === 'area' || lat == null || lng == null || tags.access === 'private' || tags.access === 'no') return null;
 
-  const venue = VENUES[tags.amenity];
+  const venue = tags.amenity === 'toilets' ? undefined : venueType(tags);
   if (venue && (!tags.name || tags.toilets === 'no')) return null;
   const { access, accessNote } = venue
-    ? { accessNote: undefined, access: tags['toilets:access'] === 'yes' || venue === 'library' ? ('public' as const) : ('customers' as const) }
+    ? { accessNote: undefined, access: tags['toilets:access'] === 'yes' || PUBLIC_TYPES.has(venue) ? ('public' as const) : ('customers' as const) }
     : mapAccess(tags);
   const street = [tags['addr:housenumber'], tags['addr:street']].filter(Boolean).join(' ');
 
@@ -174,10 +192,14 @@ export async function fetchNearbyBathrooms(
   return elements.map((el) => elementToBathroom(el, area)).filter((b): b is Bathroom => b !== null);
 }
 
-/** Gas stations, cafes, restaurants and libraries, for places our own list doesn't cover. */
+/** Restaurants, bars, gas stations and the rest, for places our own list doesn't cover. */
 export async function fetchNearbyVenues({ lat, lng }: LatLng, area: string): Promise<Bathroom[]> {
   const elements = await askOverpass(`[out:json][timeout:25];
-nwr["amenity"~"^(${Object.keys(VENUES).join('|')})$"]["name"](around:${VENUE_RADIUS_M},${lat},${lng});
+(
+${Object.entries(VENUES)
+  .map(([key, values]) => `nwr["${key}"~"^(${Object.keys(values).join('|')})$"]["name"](around:${VENUE_RADIUS_M},${lat},${lng});`)
+  .join('\n')}
+);
 out center tags ${MAX_VENUES};`);
   return elements.map((el) => elementToBathroom(el, area)).filter((b): b is Bathroom => b !== null);
 }

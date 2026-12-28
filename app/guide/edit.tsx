@@ -10,9 +10,9 @@ import { Divider, LinkRow, Screen, Section } from '@/components/ui/Layout';
 import { ScoreTile } from '@/components/ui/ScoreTile';
 import { Txt } from '@/components/ui/Txt';
 import { flatten } from '@/lib/ranking';
-import type { GuideStop } from '@/lib/types';
+import type { Bathroom, GuideStop } from '@/lib/types';
 import { usePlaceSearch } from '@/components/map/useMapPlaces';
-import { findCity, fold } from '@/lib/cities';
+import { findCity } from '@/lib/cities';
 import { useAppStore } from '@/store/AppStore';
 import { Colors, Font, Radius, Space } from '@/theme';
 
@@ -20,7 +20,7 @@ import { Colors, Font, Radius, Space } from '@/theme';
 export default function EditGuideScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string; bathroomId?: string }>();
-  const { meId, guides, bathrooms, bathroom, statsFor, scoreOf, rankingOf, saveGuide, deleteGuide } = useAppStore();
+  const { meId, guides, addMapPlaces, bathrooms, bathroom, statsFor, scoreOf, rankingOf, saveGuide, deleteGuide } = useAppStore();
   const existing = guides.find((g) => g.id === params.id && g.ownerId === meId);
   const first = params.bathroomId ? bathroom(params.bathroomId) : undefined;
 
@@ -30,21 +30,20 @@ export default function EditGuideScreen() {
   const [stops, setStops] = useState<GuideStop[]>(existing?.stops ?? (first ? [{ bathroomId: first.id }] : []));
   const [query, setQuery] = useState('');
 
-  usePlaceSearch(query, findCity(area));
+  const { results } = usePlaceSearch(query, findCity(area));
   const cities = useMemo(() => [...new Set(bathrooms.map((b) => b.city))], [bathrooms]);
   const picked = new Set(stops.map((s) => s.bathroomId));
 
   // Match the area to a known city when we can. A free-text area shows everything.
   const city = cities.find((c) => c.toLowerCase() === area.trim().toLowerCase());
-  const q = fold(query);
-  const candidates = bathrooms
-    .filter((b) => !picked.has(b.id))
-    .filter((b) => (q ? fold(`${b.venue} ${b.name} ${b.city}`).includes(q) : !city || b.city === city))
-    .sort(
+  const byScore = (list: Bathroom[]) =>
+    [...list].sort(
       (a, b) =>
         (scoreOf(meId, b.id) ?? -1) - (scoreOf(meId, a.id) ?? -1) ||
         (statsFor(b.id).avgScore ?? -1) - (statsFor(a.id).avgScore ?? -1),
-    )
+    );
+  const candidates = (query.trim() && results ? results.map((r) => r.bathroom) : byScore(bathrooms.filter((b) => !city || b.city === city)))
+    .filter((b) => !picked.has(b.id))
     .slice(0, 12);
 
   const myPicks = flatten(rankingOf(meId))
@@ -152,6 +151,7 @@ export default function EditGuideScreen() {
                 <PlaceRow
                   bathroom={b}
                   onPress={() => {
+                    addMapPlaces([b]);
                     setStops((list) => [...list, { bathroomId: b.id }]);
                     if (!area.trim()) setArea(b.city);
                   }}

@@ -17,6 +17,7 @@ import { amenityById, type IoniconName } from '@/constants/tags';
 import { formatScore, plural } from '@/lib/format';
 import { isUnconfirmed } from '@/lib/places';
 import { isMapPlace } from '@/lib/restrooms';
+import { useBathroom } from '@/components/map/useMapPlaces';
 import { useAppStore } from '@/store/AppStore';
 import { Colors, Radius, Space } from '@/theme';
 
@@ -26,7 +27,7 @@ export default function BathroomScreen() {
   const router = useRouter();
   const store = useAppStore();
   const { wantToGo, managedIds, guides, countPromotion } = store;
-  const bathroom = store.bathroom(id);
+  const { bathroom, loading } = useBathroom(id);
   const promotion = store.promotionFor(id);
   const promotionId = promotion?.id;
 
@@ -35,6 +36,7 @@ export default function BathroomScreen() {
   }, [promotionId, countPromotion]);
 
   if (!bathroom) {
+    if (loading) return <Screen>{null}</Screen>;
     return (
       <Screen>
         <EmptyState title="Bathroom not found" body="It may have been removed. Go back and pick another one." />
@@ -120,7 +122,7 @@ export default function BathroomScreen() {
           <View style={styles.unconfirmed}>
             <Txt variant="strong">Nobody has confirmed this one</Txt>
             <Txt>
-              It's on the map, and a {PLACE_TYPES[bathroom.placeType].label.toLowerCase()} usually has a bathroom. Ask before you count on it.
+              Places like this usually have a bathroom, but check before you count on it.
             </Txt>
             <Button
               small
@@ -134,7 +136,7 @@ export default function BathroomScreen() {
 
         <Section title="Getting in">
           <View style={styles.facts}>
-            <Fact icon={ACCESS[bathroom.access].icon} text={unconfirmed && bathroom.access === 'customers' ? 'Probably customers only' : ACCESS[bathroom.access].label} />
+            <Fact icon={ACCESS[bathroom.access].icon} text={unconfirmed ? `Probably ${ACCESS[bathroom.access].label.toLowerCase()}` : ACCESS[bathroom.access].label} />
             {bathroom.accessNote ? <Fact icon="information-circle-outline" text={bathroom.accessNote} /> : null}
             {bathroom.directionsNote ? <Fact icon="footsteps-outline" text={bathroom.directionsNote} /> : null}
           </View>

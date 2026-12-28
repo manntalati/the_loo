@@ -46,4 +46,6 @@ test('a cafe is only a likely bathroom until its map entry says so', () => {
   assert.equal(cafe({ toilets: 'yes' })?.unconfirmed, undefined);
   assert.equal(cafe({ toilets: 'no' }), null);
   assert.deepEqual(cafe({ wheelchair: 'yes' })?.amenities, []);
+  assert.equal(cafe({ amenity: 'bar' })?.placeType, 'bar');
+  assert.equal(cafe({ amenity: '', highway: 'rest_area' })?.access, 'public');
 });

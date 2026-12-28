@@ -16,7 +16,7 @@ import { Txt } from '@/components/ui/Txt';
 import { usePlaceSearch } from '@/components/map/useMapPlaces';
 import { BUCKET_LABEL } from '@/constants/places';
 import { AMENITY_TAGS, CONDITION_TAGS } from '@/constants/tags';
-import { FEATURED_CITIES, findCity, fold, nearestCity } from '@/lib/cities';
+import { FEATURED_CITIES, findCity, nearestCity } from '@/lib/cities';
 import { plural } from '@/lib/format';
 import { distanceMeters } from '@/lib/geo';
 import { likelySame } from '@/lib/places';
@@ -63,7 +63,7 @@ export default function RankScreen() {
     spot: origin,
   });
 
-  usePlaceSearch(query, origin);
+  const { results, searching } = usePlaceSearch(query, origin, 20);
   useEffect(() => {
     if (!params.add || !location) return;
     cityAt(location).then((city) => city && setDraft((d) => ({ ...d, city: d.city || city })));
@@ -85,15 +85,15 @@ export default function RankScreen() {
   const rivals = bucket && place ? ranking[bucket].filter((id) => id !== place.id) : [];
 
   const choices = useMemo(() => {
-    const q = fold(query);
+    if (query.trim() && results) return results;
     return bathrooms
       .map((bathroom) => ({ bathroom, distanceM: distanceMeters(origin, bathroom) }))
-      .filter(({ bathroom }) => !q || fold(`${bathroom.venue} ${bathroom.name} ${bathroom.city}`).includes(q))
       .sort((a, b) => a.distanceM - b.distanceM)
-      .slice(0, q ? 20 : 6);
-  }, [bathrooms, origin, query]);
+      .slice(0, 6);
+  }, [bathrooms, origin, query, results]);
 
   const choose = (bathroom: Bathroom) => {
+    store.addMapPlaces([bathroom]);
     const mine = store.ratingBy(store.meId, bathroom.id);
     setPlace(bathroom);
     setAmenities(mine?.amenities ?? []);
@@ -181,12 +181,15 @@ export default function RankScreen() {
             </View>
           ))}
         </View>
-        <LinkRow
-          icon="add-circle-outline"
-          title={query.trim() ? `Add "${query.trim()}"` : 'Add a new bathroom'}
-          detail="Works anywhere in the world"
-          onPress={startNew}
-        />
+        {/* Waits for the search, so nobody adds a place that was about to show up. */}
+        {searching ? null : (
+          <LinkRow
+            icon="add-circle-outline"
+            title={query.trim() ? `Add "${query.trim()}"` : 'Add a new bathroom'}
+            detail="Works anywhere in the world"
+            onPress={startNew}
+          />
+        )}
       </Screen>
     );
   }

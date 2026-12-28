@@ -4,11 +4,12 @@ import { StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import LooMap from '@/components/map/LooMap';
+import { TypePicker } from '@/components/place/TypePicker';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Field } from '@/components/ui/Field';
 import { Txt } from '@/components/ui/Txt';
-import { ACCESS, PLACE_TYPES, PLACE_TYPE_IDS } from '@/constants/places';
+import { ACCESS } from '@/constants/places';
 import { cityAt } from '@/lib/area';
 import type { LatLng } from '@/lib/geo';
 import type { AccessType, PlaceType } from '@/lib/types';
@@ -94,17 +95,7 @@ export function NewPlaceForm({ draft, onChange }: { draft: PlaceDraft; onChange:
       />
       <View style={styles.group}>
         <Txt variant="metaStrong">Kind of place</Txt>
-        <View style={styles.chips}>
-          {PLACE_TYPE_IDS.map((id) => (
-            <Chip
-              key={id}
-              label={PLACE_TYPES[id].label}
-              icon={PLACE_TYPES[id].icon}
-              selected={draft.placeType === id}
-              onPress={() => onChange({ ...draft, placeType: id })}
-            />
-          ))}
-        </View>
+        <TypePicker selected={new Set([draft.placeType])} onPress={(placeType) => onChange({ ...draft, placeType })} />
       </View>
       <View style={styles.group}>
         <Txt variant="metaStrong">Who can use it</Txt>

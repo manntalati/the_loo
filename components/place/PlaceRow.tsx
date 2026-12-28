@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ScoreTile } from '@/components/ui/ScoreTile';
 import { Txt } from '@/components/ui/Txt';
-import { ACCESS } from '@/constants/places';
+import { PLACE_TYPES } from '@/constants/places';
 import { plural } from '@/lib/format';
 import { formatDistance } from '@/lib/geo';
 import { isUnconfirmed } from '@/lib/places';
@@ -18,6 +18,8 @@ interface PlaceRowProps {
   distanceM?: number;
   /** Overrides the everyone score, e.g. with one person's own. */
   score?: number | null;
+  /** Says which city, for lists that cover more than one. */
+  showCity?: boolean;
   /** Position in a ranked list. */
   rank?: number;
   note?: string;
@@ -27,11 +29,13 @@ interface PlaceRowProps {
 }
 
 /** One bathroom in any list. Paid placements always carry their label and offer. */
-export function PlaceRow({ bathroom, distanceM, score, rank, note, onPress, trailing }: PlaceRowProps) {
+export function PlaceRow({ bathroom, distanceM, showCity, score, rank, note, onPress, trailing }: PlaceRowProps) {
   const router = useRouter();
   const { statsFor } = useAppStore();
   const stats = statsFor(bathroom.id);
+  const type = PLACE_TYPES[bathroom.placeType];
   const facts = [
+    type.label,
     distanceM == null ? bathroom.city : formatDistance(distanceM),
     ...(isUnconfirmed(bathroom, stats.ratingCount) ? ['not confirmed'] : []),
     ...(stats.friends.length > 0 ? [`ranked by ${plural(stats.friends.length, 'friend')}`] : []),
@@ -53,14 +57,10 @@ export function PlaceRow({ bathroom, distanceM, score, rank, note, onPress, trai
         </Txt>
         <Txt variant="meta" tone="soft" numberOfLines={1}>
           {bathroom.name}
+          {showCity ? `, ${bathroom.city}` : ''}
         </Txt>
         <View style={styles.facts}>
-          <Ionicons
-            name={ACCESS[bathroom.access].icon}
-            size={14}
-            color={Colors.inkFaint}
-            accessibilityLabel={ACCESS[bathroom.access].label}
-          />
+          <Ionicons name={type.icon} size={14} color={Colors.inkFaint} />
           <Txt variant="meta" tone="faint" numberOfLines={1} style={styles.flex}>
             {facts.join(' · ')}
           </Txt>

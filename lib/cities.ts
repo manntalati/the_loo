@@ -14,13 +14,13 @@ export const CITIES: City[] = (list as [string, string, number, number, number][
 
 /** Offered before you type anything. */
 export const FEATURED_CITIES = [
-  'Champaign', 'Chicago', 'New York', 'San Francisco', 'Los Angeles', 'Las Vegas', 'Miami',
-  'London', 'Paris', 'Rome', 'Barcelona', 'Tokyo', 'Seoul', 'Mexico City', 'Sydney',
+  'Champaign', 'Chicago', 'Ann Arbor', 'Madison', 'Bloomington, IN', 'New York', 'Boston', 'Austin',
+  'Los Angeles', 'Berkeley', 'San Francisco', 'Miami', 'London', 'Paris', 'Tokyo',
 ];
 
-/** Lowercase, without accents: "sao" finds São Paulo. */
+/** Lowercase, without accents or apostrophes: "sao" finds São Paulo, "mcdonalds" finds McDonald's. */
 export const fold = (text: string) =>
-  text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  text.normalize('NFD').replace(/[\u0300-\u036f'’‘`.]/g, '').toLowerCase().trim();
 
 const byName = new Map(CITIES.map((c) => [fold(c.name), c]));
 
