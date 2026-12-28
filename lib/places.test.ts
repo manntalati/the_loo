@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { FEATURED_CITIES, findCity, nearestCity, searchCities } from './cities.ts';
-import { likelySame, mergePlaces } from './places.ts';
+import { indexPlaces, likelySame, matchPlaces, mergePlaces, spreadPins } from './places.ts';
 import type { Bathroom } from './types';
 
 const place = (id: string, venue: string, lat = 48.854, lng = 2.3326, placeType: Bathroom['placeType'] = 'cafe'): Bathroom => ({
@@ -34,4 +36,29 @@ test('cities can be found by name, without accents, or by where you are', () => 
   assert.equal(nearestCity({ lat: 40.7, lng: -74 })?.name, 'New York');
   assert.equal(nearestCity({ lat: 0, lng: -30 }), undefined);
   assert.deepEqual(FEATURED_CITIES.filter((name) => !findCity(name)), []);
+});
+
+test('search takes words in any order and puts the obvious match first', () => {
+  const places = [place('far', 'Paris Flore Shop', 48.9), place('near', 'Le Petit Flore'), place('named', 'Flore', 48.86)];
+  const ids = (q: string) => matchPlaces(indexPlaces(places), q, places[1], 10).map((h) => h.bathroom.id);
+  assert.deepEqual(ids('flore'), ['named', 'near', 'far']);
+  assert.deepEqual(ids('paris petit'), ['near']);
+  assert.deepEqual(ids('nothing'), []);
+});
+
+test('pins on top of each other are thinned out, but never a ranked one', () => {
+  const at = (id: string, lat: number, avgScore: number | null, distanceM: number) => ({ bathroom: place(id, id, lat), stats: { avgScore }, distanceM });
+  const pins = spreadPins([at('dot', 48.85001, null, 1), at('dot2', 48.85002, null, 2), at('ranked', 48.85, 9, 3), at('away', 48.86, null, 4)], 10);
+  assert.deepEqual(pins.map((p) => p.bathroom.id), ['ranked', 'away']);
+});
+
+test('the app, the database and the import agree on the kinds of place', () => {
+  const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url).href), 'utf8');
+  const quoted = (text: string) => [...text.matchAll(/'([a-z]+)'/g)].map((m) => m[1]).sort();
+  const app = quoted(read('./types.ts').match(/PlaceType =([^;]+);/)![1]);
+  const sql = [...read('../supabase/migrations/20261228000004_place_types.sql').matchAll(/ in \(\n([^)]+)\)/g)];
+  const grouped = quoted(read('../constants/places.ts').match(/PLACE_GROUPS[^=]+= \[([\s\S]+?)\n\];/)![1].replaceAll(/title: '[^']+'/g, ''));
+  const imported = [...read('../scripts/places/build.py').matchAll(/^ {4}"([a-z]+)": \("/gm)].map((m) => m[1]).sort();
+  assert.equal(sql.length, 2);
+  for (const list of [quoted(sql[0][1]), quoted(sql[1][1]), grouped, imported]) assert.deepEqual(list, app);
 });

@@ -1,7 +1,7 @@
 import { palettes } from './palettes';
 
-/** Change this one word to recolor the whole app: cobalt, gallery, tangerine or wayfinder. */
-const DEFAULT_PALETTE = 'cobalt';
+/** Change this one word to recolor the whole app to any name in palettes.ts. */
+const DEFAULT_PALETTE = 'mocha';
 
 // EXPO_PUBLIC_PALETTE previews another one without editing code.
 const requested = process.env.EXPO_PUBLIC_PALETTE as keyof typeof palettes | undefined;

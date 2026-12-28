@@ -46,9 +46,9 @@ ringed map pin and an offer card people show at the counter.
 
 | Decision | Choice | Why |
 |---|---|---|
-| Platform | React Native and Expo, SDK 54 | One codebase for iPhone and Android, and it runs in the App Store version of Expo Go. |
+| Platform | React Native and Expo, SDK 58 | One codebase for iPhone and Android, and it runs in the App Store version of Expo Go. |
 | Scoring | Comparisons, not a slider | It's what makes Beli's numbers mean something. |
-| Look | Cobalt blue on white, orange for promotions | The blue of a restroom sign, and nothing like Beli's green. Orange only ever means paid. |
+| Look | Dark chocolate on tan, dusty pink for promotions | Warm, and nothing like Beli. Pink only ever means paid. |
 | Server | Supabase, with the rules in the database | The app's key is public, so the database has to be what says no. |
 | Privacy | Signed-out visitors never see who went where | Where someone uses the bathroom is personal. Members can see each other's visits. |
 | Theme | Light only for now | One theme done well first. |
@@ -62,7 +62,7 @@ ringed map pin and an offer card people show at the counter.
 3. **Safety.** Reporting, blocking and a moderator screen are built. Apple also expects
    community rules people agree to at sign-up, a way to contact you, a filter for
    objectionable posts, and prompt action on reports. Private profiles belong here too.
-4. **Map data.** 634 cities are loaded, but "restaurant" only means "probably has a
+4. **Map data.** 1,099 cities are loaded, college towns first, but "restaurant" only means "probably has a
    bathroom". Coverage is thin in much of China and in conflict zones. Look at Refuge
    Restrooms for confirmed ones, move off the free map servers, and add a credits screen.
 5. **Business side.** Decide how to prove someone owns a place (approval is by hand

@@ -50,6 +50,7 @@ import type {
 // Without one, the app runs on demo data kept on the phone.
 
 const STORAGE_KEY = supabase ? 'the-loo/server/v1' : 'the-loo/demo/v2';
+const MAP_KEY = `${STORAGE_KEY}/map`;
 
 interface AppState extends ServerState {
   /** Whose phone this is, or '' when signed out. */
@@ -117,7 +118,7 @@ export type GuideDraft = Pick<Guide, 'title' | 'area' | 'description' | 'stops'>
 export type NewPromotion = Pick<Promotion, 'bathroomId' | 'headline' | 'offer' | 'endsAt'>;
 export type ProfileFields = Pick<User, 'name' | 'handle' | 'city' | 'bio'>;
 
-const MAX_MAP_PLACES = 1000;
+const MAX_MAP_PLACES = 1500;
 
 const newId = () => Crypto.randomUUID();
 const now = () => new Date().toISOString();
@@ -223,6 +224,8 @@ function useSyncedState() {
   const leave = useCallback(() => {
     if (!latest.current.meId) return;
     const { bathrooms, promotions } = latest.current;
+    // Right away rather than when things settle: it shows where they've been looking.
+    AsyncStorage.removeItem(MAP_KEY).catch(() => {});
     replace({ ...guestState(), bathrooms, promotions });
     void refresh();
   }, [refresh, replace]);
@@ -241,8 +244,11 @@ function useSyncedState() {
     setStartFailed(false);
     let saved: AppState | null = null;
     try {
-      const raw = await AsyncStorage.getItem(STORAGE_KEY);
-      if (raw) saved = { ...initialState(), ...(JSON.parse(raw) as Partial<AppState>) };
+      const [raw, places] = await Promise.all([AsyncStorage.getItem(STORAGE_KEY), AsyncStorage.getItem(MAP_KEY)]);
+      if (raw) {
+        saved = { ...initialState(), ...(JSON.parse(raw) as Partial<AppState>) };
+        if (places) saved.mapPlaces = JSON.parse(places) as Bathroom[];
+      }
     } catch {
       // Unreadable save: start fresh rather than block launch.
     }
@@ -288,10 +294,32 @@ function useSyncedState() {
     };
   }, [leave, refresh]);
 
+  // Map places are bulky, change often and can be fetched again, so they're saved
+  // apart from everything else and only once things settle.
+  const written = useRef<AppState | null>(null);
   useEffect(() => {
     if (!ready) return;
-    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state)).catch(() => {});
+    const before = written.current;
+    written.current = state;
+    const changed = (Object.keys(state) as (keyof AppState)[]).some((k) => k !== 'mapPlaces' && state[k] !== before?.[k]);
+    if (changed) AsyncStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, mapPlaces: undefined })).catch(() => {});
   }, [state, ready]);
+  const { mapPlaces } = state;
+  useEffect(() => {
+    if (!ready) return;
+    const save = () => {
+      clearTimeout(timer);
+      AsyncStorage.setItem(MAP_KEY, JSON.stringify(mapPlaces)).catch(() => {});
+    };
+    const timer = setTimeout(save, 1500);
+    const leaving = RNAppState.addEventListener('change', (s) => {
+      if (s !== 'active') save();
+    });
+    return () => {
+      clearTimeout(timer);
+      leaving.remove();
+    };
+  }, [mapPlaces, ready]);
 
   const sync = useMemo(
     () => ({

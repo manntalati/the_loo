@@ -9,7 +9,6 @@ import { Field } from '@/components/ui/Field';
 import { Divider, LinkRow, Screen, Section } from '@/components/ui/Layout';
 import { ScoreTile } from '@/components/ui/ScoreTile';
 import { Txt } from '@/components/ui/Txt';
-import { fold } from '@/lib/cities';
 import { plural, shortDate } from '@/lib/format';
 import type { Bathroom } from '@/lib/types';
 import { useAppStore } from '@/store/AppStore';
@@ -18,17 +17,17 @@ import { Colors, Radius, Space } from '@/theme';
 /** Where a gas station, restaurant or shop turns its bathroom into foot traffic. */
 export default function BusinessScreen() {
   const { claim } = useLocalSearchParams<{ claim?: string }>();
-  const { bathrooms, bathroom, managedIds, pendingClaimIds, claimPlace, leavePlace, hasServer } = useAppStore();
+  const { addMapPlaces, bathroom, managedIds, pendingClaimIds, claimPlace, leavePlace, hasServer } = useAppStore();
   const claimed = claim ? bathroom(claim) : undefined;
   const [query, setQuery] = useState(claimed?.venue ?? '');
 
-  usePlaceSearch(query);
+  const { results: hits, searching } = usePlaceSearch(query);
   const managed = managedIds.flatMap((id) => bathroom(id) ?? []);
   const pending = pendingClaimIds.flatMap((id) => bathroom(id) ?? []);
-  const q = fold(query);
-  const results = q
-    ? bathrooms.filter((b) => !managedIds.includes(b.id) && !pendingClaimIds.includes(b.id) && fold(`${b.venue} ${b.city}`).includes(q)).slice(0, 5)
-    : [];
+  const results = (hits ?? [])
+    .map((hit) => hit.bathroom)
+    .filter((b) => !managedIds.includes(b.id) && !pendingClaimIds.includes(b.id))
+    .slice(0, 5);
   const example = bathroom('b-prairie');
 
   return (
@@ -80,6 +79,7 @@ export default function BusinessScreen() {
               <PlaceRow
                 bathroom={b}
                 onPress={() => {
+                  addMapPlaces([b]);
                   void claimPlace(b.id);
                   setQuery('');
                 }}
@@ -92,7 +92,7 @@ export default function BusinessScreen() {
             </View>
           ))}
         </View>
-        {q && results.length === 0 ? <Txt tone="soft">Not on The Loo yet. Rank it first to add it.</Txt> : null}
+        {query.trim() && !searching && results.length === 0 ? <Txt tone="soft">Not on The Loo yet. Rank it first to add it.</Txt> : null}
         <Txt variant="meta" tone="faint">
           {hasServer
             ? 'We check that you run the place before you can promote it or change its door code.'

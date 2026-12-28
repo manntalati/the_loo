@@ -9,6 +9,7 @@ import type {
   DoorCode,
   Guide,
   OpenReport,
+  PlaceType,
   Promotion,
   Ranking,
   Rating,
@@ -115,11 +116,14 @@ function rankingsFrom(rows: { user: string; bathroomId: string; bucket: Bucket; 
   return out;
 }
 
+/** An older app may meet kinds of place that were added after it. */
+const knownType = (id: PlaceType): PlaceType => (PLACE_TYPE_IDS.includes(id) ? id : 'venue');
+
 const toBathroom = (r: Row): Bathroom => ({
   id: r.id,
   venue: r.venue,
   name: r.name,
-  placeType: PLACE_TYPE_IDS.includes(r.place_type) ? r.place_type : 'venue',
+  placeType: knownType(r.place_type),
   city: r.city,
   lat: r.lat,
   lng: r.lng,
@@ -138,7 +142,7 @@ const toPlace = (r: Row): Bathroom => ({
   venue: r.name,
   // Tells one Starbucks from the next.
   name: r.street || 'Main bathroom',
-  placeType: r.kind,
+  placeType: knownType(r.kind),
   city: r.city,
   lat: r.lat,
   lng: r.lng,
@@ -149,8 +153,13 @@ const toPlace = (r: Row): Bathroom => ({
 });
 
 /** Restaurants, gas stations and so on around a point, in the cities we have a list for. */
-export const placesNear = async ({ lat, lng }: LatLng) =>
-  (await must(db().rpc('places_near', { p_lat: lat, p_lng: lng }))).map(toPlace);
+export const placesNear = async ({ lat, lng }: LatLng, kinds?: PlaceType[]) =>
+  (await must(db().rpc('places_near', { p_lat: lat, p_lng: lng, p_kinds: kinds ?? null }))).map(toPlace);
+/** One listed place, for links to somewhere this phone hasn't loaded. null if there's no such place. */
+export const placeById = async (id: string): Promise<Bathroom | null> => {
+  const [row] = await must(db().from('places').select('*').eq('id', id).limit(1));
+  return row ? toPlace(row) : null;
+};
 export const searchPlaces = async (query: string, { lat, lng }: LatLng) =>
   (await must(db().rpc('search_places', { p_query: query, p_lat: lat, p_lng: lng }))).map(toPlace);
 

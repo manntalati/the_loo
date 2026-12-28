@@ -60,7 +60,7 @@ export default function GuidesScreen() {
                 <Chip key={a} label={a} selected={activeArea === a} onPress={() => setArea(a)} />
               ))}
             </ScrollView>
-          ) : null
+          ) : undefined
         }
         renderItem={({ item }) => <GuideCard guide={item} />}
         ItemSeparatorComponent={Divider}

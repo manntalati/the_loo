@@ -6,7 +6,8 @@ you've been to, and see where your friends go. Product decisions live in
 
 ## Run it on your phone
 
-You don't need Xcode for this. Install **Expo Go** from the App Store, then:
+You don't need Xcode for this. Install **Expo Go** from the App Store, or update it if you
+have it, then:
 
 ```sh
 npm install
@@ -14,7 +15,8 @@ npx expo start
 ```
 
 Scan the QR code with your iPhone camera. Your phone and computer need to be on
-the same Wi-Fi.
+the same Wi-Fi. If nothing happens, some networks (campus Wi-Fi especially) keep devices
+apart: try `npx expo start --tunnel`.
 
 `npm run web` opens it in a browser instead.
 
@@ -41,7 +43,8 @@ free plan.
 
    The last command turns off email confirmation and sets the email text. It shows
    you each change first.
-3. Copy `.env.example` to `.env.local` and fill in the URL and publishable key.
+3. Copy `.env.example` to `.env.local` and fill in the URL and publishable key. Add a free
+   [CARTO key](https://carto.com/basemaps/apikey) for the web app's map.
 4. Load the places: add your secret key to `.env.local` as `SUPABASE_SECRET_KEY`, run
    `npm run places:load`, then delete that line.
 5. Restart with `npx expo start --clear`.
@@ -60,10 +63,10 @@ already handles it.
 
 ## Colors
 
-Four schemes are in `theme/palettes.ts`. Try one with
-`EXPO_PUBLIC_PALETTE=wayfinder npx expo start --clear`, and change `DEFAULT_PALETTE`
+Eleven schemes are in `theme/palettes.ts`. Try one with
+`EXPO_PUBLIC_PALETTE=peach npx expo start --clear`, and change `DEFAULT_PALETTE`
 in `theme/index.ts` to keep it. The app icon and splash color (`assets`, `app.json`)
-are separate and match Cobalt.
+are separate and match Mocha.
 
 ## Checks
 
@@ -104,12 +107,13 @@ npm run test:server
 ## Notes
 
 **Map data.** Nearby loads public toilets within 3 km from OpenStreetMap's Overpass API.
-Restaurants, cafes, gas stations, shops, hotels, libraries, stations and venues in the 634
-cities of `constants/cities.json` come from `data/places` (about 220,000, loaded into the
-`places` table). Elsewhere, and in the demo, OpenStreetMap fills in some of those too.
+The 42 kinds of place in `constants/places.ts` come from `data/places` for the 1,099 cities
+of `constants/cities.json` (about 1.09 million places, loaded into the `places` table). 689 of the
+cities are in the US, and the 244 in `scripts/places/college-towns.json` get the fullest lists.
+Elsewhere, and in the demo, OpenStreetMap fills in some of those too.
 Most say "not confirmed" until someone ranks them. A place moves to `bathrooms` the first
 time someone ranks, saves or lists it. Overpass is a free, shared service, so run your own or pay for one before
-launch, and check CARTO's terms for the web map's tiles.
+launch. CARTO's free key has a monthly limit, lower for commercial use.
 
 `scripts/places/build.py` rebuilds that data from [Overture Maps](https://overturemaps.org),
 and `scripts/places/well-known.json` lists famous spots it should include. Google's Places
@@ -119,6 +123,6 @@ allow storing place IDs long term.
 Credits: place data from Overture Maps Foundation (CDLA-Permissive-2.0, CC0) and
 OpenStreetMap contributors (ODbL), cities from GeoNames (CC BY 4.0).
 
-Stay on Expo SDK 54 while you test with Expo Go: Expo's docs say newer SDKs
-aren't in the App Store version. See
+Expo Go from the App Store opens only the newest Expo SDK, 58 at the moment. When Expo
+releases another one, upgrade with `npx expo install expo@latest --fix`. See
 [Expo's page on it](https://docs.expo.dev/troubleshooting/expo-go-version-mismatch/).

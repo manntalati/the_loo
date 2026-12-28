@@ -7,6 +7,11 @@ import { SignInPrompt } from '@/components/account/SignInPrompt';
 import { useAppStore } from '@/store/AppStore';
 import { Colors, Font } from '@/theme';
 
+const icon = (name: 'map' | 'people' | 'grid' | 'person', size: number) =>
+  function TabIcon({ focused }: { focused: boolean }) {
+    return <Ionicons name={focused ? name : `${name}-outline`} size={size} color={focused ? Colors.primaryText : Colors.inkFaint} />;
+  };
+
 export default function TabLayout() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -35,18 +40,14 @@ export default function TabLayout() {
         name="index"
         options={{
           title: 'Nearby',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'map' : 'map-outline'} size={23} color={color} />
-          ),
+          tabBarIcon: icon('map', 23),
         }}
       />
       <Tabs.Screen
         name="feed"
         options={{
           title: 'Friends',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'people' : 'people-outline'} size={24} color={color} />
-          ),
+          tabBarIcon: icon('people', 24),
         }}
       />
       <Tabs.Screen
@@ -71,18 +72,14 @@ export default function TabLayout() {
         name="guides"
         options={{
           title: 'Guides',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'grid' : 'grid-outline'} size={21} color={color} />
-          ),
+          tabBarIcon: icon('grid', 21),
         }}
       />
       <Tabs.Screen
         name="you"
         options={{
           title: 'You',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'person' : 'person-outline'} size={22} color={color} />
-          ),
+          tabBarIcon: icon('person', 22),
         }}
       />
     </Tabs>

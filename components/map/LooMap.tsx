@@ -1,10 +1,48 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 
-import type { LooMapProps } from '@/components/map/types';
+import type { LooMapProps, MapPin } from '@/components/map/types';
 import { ScoreTile } from '@/components/ui/ScoreTile';
 import { Colors } from '@/theme';
+
+/** Long enough for a new pin to draw itself once. */
+const DRAW_MS = 500;
+
+interface PinProps {
+  pin: MapPin;
+  selected: boolean;
+  onSelect?: (id: string | null) => void;
+}
+
+const Pin = memo(function Pin({ pin, selected, onSelect }: PinProps) {
+  // Left on, this redraws every pin on every frame, which makes the whole app crawl.
+  const [drawing, setDrawing] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setDrawing(false), DRAW_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  // Unranked places are dots, so ranked ones stand out.
+  const dot = pin.score == null && !selected && !pin.promoted;
+  return (
+    <Marker
+      coordinate={{ latitude: pin.lat, longitude: pin.lng }}
+      zIndex={selected ? 3 : pin.promoted ? 2 : dot ? 0 : 1}
+      onPress={() => onSelect?.(pin.id)}
+      tracksViewChanges={drawing}
+    >
+      {dot ? (
+        <View style={styles.dotTarget}>
+          <View style={styles.dot} />
+        </View>
+      ) : (
+        <View style={[styles.pin, pin.promoted && styles.promoted, selected && styles.selected]}>
+          <ScoreTile score={pin.score} size={selected ? 42 : 32} />
+        </View>
+      )}
+    </Marker>
+  );
+});
 
 /** Apple Maps on iOS, Google Maps on Android. LooMap.web.tsx is the web version. */
 export default function LooMap({
@@ -32,7 +70,7 @@ export default function LooMap({
       style={StyleSheet.absoluteFill}
       initialRegion={region}
       showsUserLocation={showsUserLocation}
-      showsPointsOfInterest={false}
+      showsPointsOfInterests={false}
       onPress={(e) => {
         if (e.nativeEvent.action !== 'marker-press') onSelect?.(null);
       }}
@@ -40,27 +78,8 @@ export default function LooMap({
     >
       {pins.map((pin) => {
         const selected = pin.id === selectedId;
-        // Unranked places are dots, so ranked ones stand out.
-        const dot = pin.score == null && !selected && !pin.promoted;
-        return (
-          <Marker
-            // Native markers cache their picture, so a new look needs a new key.
-            key={`${pin.id}-${pin.score?.toFixed(1)}-${selected}-${!!pin.promoted}`}
-            coordinate={{ latitude: pin.lat, longitude: pin.lng }}
-            zIndex={selected ? 3 : pin.promoted ? 2 : dot ? 0 : 1}
-            onPress={() => onSelect?.(pin.id)}
-          >
-            {dot ? (
-              <View style={styles.dotTarget}>
-                <View style={styles.dot} />
-              </View>
-            ) : (
-              <View style={[styles.pin, pin.promoted && styles.promoted, selected && styles.selected]}>
-                <ScoreTile score={pin.score} size={selected ? 42 : 32} />
-              </View>
-            )}
-          </Marker>
-        );
+        // Native markers cache their picture, so a new look needs a new key.
+        return <Pin key={`${pin.id}-${pin.score?.toFixed(1)}-${selected}-${!!pin.promoted}`} pin={pin} selected={selected} onSelect={onSelect} />;
       })}
     </MapView>
   );
