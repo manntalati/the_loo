@@ -70,7 +70,7 @@ export default function LooMap({
       style={StyleSheet.absoluteFill}
       initialRegion={region}
       showsUserLocation={showsUserLocation}
-      showsPointsOfInterest={false}
+      showsPointsOfInterests={false}
       onPress={(e) => {
         if (e.nativeEvent.action !== 'marker-press') onSelect?.(null);
       }}

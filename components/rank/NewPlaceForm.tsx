@@ -128,7 +128,7 @@ const styles = StyleSheet.create({
   form: { gap: Space.lg },
   group: { gap: Space.sm },
   map: { height: 200, borderRadius: Radius.lg, overflow: 'hidden' },
-  crosshair: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+  crosshair: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   pin: { marginBottom: 34 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Space.sm },
   start: { alignSelf: 'flex-start', marginTop: -Space.sm },

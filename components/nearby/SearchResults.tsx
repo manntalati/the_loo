@@ -94,10 +94,10 @@ export function SearchResults({ query, origin, onCity, onType }: SearchResultsPr
           <View style={styles.links}>
             <LinkRow icon="add-circle-outline" title={`Add "${typed}"`} detail="Put a bathroom on the map" onPress={add} />
           </View>
-        ) : null
+        ) : undefined
       }
       ListEmptyComponent={
-        !typed ? null : searching ? (
+        !typed ? undefined : searching ? (
           <Txt tone="soft" accessibilityLiveRegion="polite" style={styles.note}>
             Searching…
           </Txt>

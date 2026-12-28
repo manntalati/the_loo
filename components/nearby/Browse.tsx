@@ -244,7 +244,7 @@ export const Browse = memo(function Browse({
                   onPress={addPlace}
                 />
               </View>
-            ) : null
+            ) : undefined
           }
           ListEmptyComponent={
             filters.size + kinds.size > 0 ? (
@@ -253,7 +253,7 @@ export const Browse = memo(function Browse({
                 body="No bathroom here has everything you picked."
                 action={{ label: 'Clear filters', onPress: () => (setFilters(new Set()), onKinds(new Set())) }}
               />
-            ) : map.state === 'loading' ? null : (
+            ) : map.state === 'loading' ? undefined : (
               <EmptyState
                 title="No bathrooms here yet"
                 body="Add the first one, or pick a city to look around."

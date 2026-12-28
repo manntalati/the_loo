@@ -4,9 +4,9 @@ import {
   FamiljenGrotesk_600SemiBold,
   FamiljenGrotesk_700Bold,
 } from '@expo-google-fonts/familjen-grotesk';
-import { DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { useFonts } from 'expo-font';
 import { Stack, router } from 'expo-router';
+import { DefaultTheme, ThemeProvider } from 'expo-router/react-navigation';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, type TextInputInstance, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Browse } from '@/components/nearby/Browse';
@@ -24,7 +24,7 @@ export default function NearbyScreen() {
   const insets = useSafeAreaInsets();
   const { me } = useAppStore();
   const { location, status, locate } = useLocation();
-  const input = useRef<TextInput>(null);
+  const input = useRef<TextInputInstance>(null);
 
   const [area, setArea] = useState(HERE);
   /** Where `area` is, when it's a place we looked up instead of one of our cities. */

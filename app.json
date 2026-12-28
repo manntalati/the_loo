@@ -8,7 +8,6 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "backgroundColor": "#FAFBFE",
-    "newArchEnabled": true,
     "ios": {
       "supportsTablet": false
     },
