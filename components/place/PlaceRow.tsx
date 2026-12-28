@@ -9,7 +9,7 @@ import { PLACE_TYPES } from '@/constants/places';
 import { plural } from '@/lib/format';
 import { formatDistance } from '@/lib/geo';
 import { isUnconfirmed } from '@/lib/places';
-import type { Bathroom } from '@/lib/types';
+import type { Bathroom, Totals } from '@/lib/types';
 import { useAppStore } from '@/store/AppStore';
 import { Colors, Radius, Space } from '@/theme';
 
@@ -18,6 +18,8 @@ interface PlaceRowProps {
   distanceM?: number;
   /** Overrides the everyone score, e.g. with one person's own. */
   score?: number | null;
+  /** What everyone made of it, for a search result that isn't in the store. */
+  totals?: Totals;
   /** Says which city, for lists that cover more than one. */
   showCity?: boolean;
   /** Position in a ranked list. */
@@ -29,10 +31,10 @@ interface PlaceRowProps {
 }
 
 /** One bathroom in any list. Paid placements always carry their label and offer. */
-export function PlaceRow({ bathroom, distanceM, showCity, score, rank, note, onPress, trailing }: PlaceRowProps) {
+export function PlaceRow({ bathroom, totals, distanceM, showCity, score, rank, note, onPress, trailing }: PlaceRowProps) {
   const router = useRouter();
   const { statsFor } = useAppStore();
-  const stats = statsFor(bathroom.id);
+  const stats = statsFor(bathroom.id, totals && { bathroom, totals });
   const type = PLACE_TYPES[bathroom.placeType];
   const facts = [
     type.label,

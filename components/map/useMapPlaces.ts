@@ -1,16 +1,20 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 
 import { areaName } from '@/lib/area';
-import { findCity, FEATURED_CITIES, fold } from '@/lib/cities';
+import { absorb, type Found } from '@/lib/cache';
+import { fold, startingPoint } from '@/lib/cities';
 import type { LatLng } from '@/lib/geo';
 import { indexPlaces, matchPlaces, mergePlaces } from '@/lib/places';
 import { fetchNearbyBathrooms, fetchNearbyVenues } from '@/lib/restrooms';
-import { placeById, placesNear, searchPlaces } from '@/lib/server';
-import type { Bathroom, PlaceType } from '@/lib/types';
+import { bathroomsNear, placesNear, searchBathrooms, searchPlaces } from '@/lib/server';
+import type { Bathroom, PlaceType, Totals } from '@/lib/types';
 import { useAppStore } from '@/store/AppStore';
 import { useLocation } from '@/store/LocationContext';
+import { useView } from '@/store/useView';
 
 type LoadState = 'idle' | 'loading' | 'done' | 'error';
+
+const ANY: ReadonlySet<PlaceType> = new Set();
 
 /** Fewer than this near you means our list doesn't cover the area. */
 const THIN = 20;
@@ -22,6 +26,7 @@ const THIN = 20;
  */
 export function useMapPlaces(origin: LatLng | null): { state: LoadState; retry: () => void } {
   const { addMapPlaces, hasServer } = useAppStore();
+  const used = useBathroomsNear(origin);
   const [state, setState] = useState<LoadState>('idle');
   const loaded = useRef(new Set<string>());
   const [tries, setTries] = useState(0);
@@ -55,8 +60,22 @@ export function useMapPlaces(origin: LatLng | null): { state: LoadState; retry: 
     };
   }, [lat, lng, tries, hasServer, addMapPlaces]);
 
-  const retry = useCallback(() => setTries((n) => n + 1), []);
-  return { state, retry };
+  const { failed, retry: retryUsed } = used;
+  const retry = useCallback(() => {
+    setTries((n) => n + 1);
+    if (failed) retryUsed();
+  }, [failed, retryUsed]);
+  return { state: failed ? 'error' : state, retry };
+}
+
+/** Adds the bathrooms people have used around a point, with their scores. */
+export function useBathroomsNear(origin: LatLng | null, kinds: ReadonlySet<PlaceType> = ANY) {
+  const lat = origin?.lat.toFixed(2);
+  const lng = origin?.lng.toFixed(2);
+  const wanted = [...kinds].sort();
+  return useView(lat == null || lng == null ? null : `near/${lat},${lng}/${wanted.join()}`, () =>
+    bathroomsNear({ lat: Number(lat), lng: Number(lng) }, wanted),
+  );
 }
 
 /** Gets more of the kinds being filtered for than the general mix around a point has. */
@@ -65,6 +84,7 @@ export function usePlacesOfKind(origin: LatLng | null, kinds: ReadonlySet<PlaceT
   const lat = origin?.lat.toFixed(2);
   const lng = origin?.lng.toFixed(2);
   const wanted = [...kinds].sort().join();
+  useBathroomsNear(wanted ? origin : null, kinds);
 
   useEffect(() => {
     if (!hasServer || !wanted || lat == null || lng == null) return;
@@ -79,43 +99,21 @@ export function usePlacesOfKind(origin: LatLng | null, kinds: ReadonlySet<PlaceT
   }, [lat, lng, wanted, hasServer, addMapPlaces]);
 }
 
-/** A bathroom by id, looked up if this phone doesn't have it, as when someone opens a shared link. */
-export function useBathroom(id: string): { bathroom: Bathroom | undefined; loading: boolean } {
-  const { bathroom: find, addMapPlaces, hasServer } = useAppStore();
-  const bathroom = find(id);
-  const known = bathroom != null;
-  const [loading, setLoading] = useState(hasServer);
-
-  useEffect(() => {
-    if (known || !hasServer) return setLoading(false);
-    let stale = false;
-    setLoading(true);
-    placeById(id)
-      .then(
-        (place) => !stale && place && addMapPlaces([place]),
-        () => {},
-      )
-      .finally(() => !stale && setLoading(false));
-    return () => {
-      stale = true;
-    };
-  }, [id, known, hasServer, addMapPlaces]);
-
-  return { bathroom, loading };
-}
-
+const NO_TOTALS: Record<string, Totals> = {};
 const SEARCH_DELAY_MS = 200;
 
 /**
  * Finds places by name, everywhere we have a list for. What's on the phone shows on every
  * key press and the server's matches join a moment later. They stay out of the store, so
- * typing never touches the rest of the app: call `addMapPlaces` with the one picked.
+ * typing never touches the rest of the app: call `pick` with the one chosen.
  */
 export function usePlaceSearch(query: string, near?: LatLng, limit = 40) {
-  const { bathrooms, hasServer, me } = useAppStore();
+  const { bathrooms, hasServer, me, addMapPlaces, take } = useAppStore();
   const { location } = useLocation();
-  const { lat, lng } = near ?? location ?? findCity(me.city) ?? findCity(FEATURED_CITIES[0])!;
+  const { lat, lng } = near ?? startingPoint(location, me.city);
   const [remote, setRemote] = useState<Bathroom[]>([]);
+  /** For the ones people have used: what they made of them. */
+  const [used, setUsed] = useState<Found | null>(null);
   const [searching, setSearching] = useState(false);
   const [failed, setFailed] = useState(false);
   // Lets the letters appear first when a phone can't keep up.
@@ -126,7 +124,11 @@ export function usePlaceSearch(query: string, near?: LatLng, limit = 40) {
     let stale = false;
     setSearching(true);
     setFailed(false);
-    const look = () => searchPlaces(q, { lat, lng });
+    const look = async () => {
+      const [people, listed] = await Promise.all([searchBathrooms(q, { lat, lng }), searchPlaces(q, { lat, lng })]);
+      if (!stale) setUsed((before) => (before ? absorb(before, people.found) : people.found));
+      return [...people.found.bathrooms, ...listed];
+    };
     const timer = setTimeout(() => {
       look()
         .catch(() => (stale ? [] : look()))
@@ -145,6 +147,19 @@ export function usePlaceSearch(query: string, near?: LatLng, limit = 40) {
 
   const index = useMemo(() => indexPlaces(mergePlaces(bathrooms, remote, [])), [bathrooms, remote]);
   const results = useMemo(() => (q ? matchPlaces(index, q, { lat, lng }, limit) : []), [index, q, lat, lng, limit]);
+  const pick = useCallback(
+    (bathroom: Bathroom) => {
+      const saved = used?.bathrooms.find((b) => b.id === bathroom.id);
+      if (!saved || !used) return addMapPlaces([bathroom]);
+      take({
+        ...used,
+        bathrooms: [saved],
+        totals: { [saved.id]: used.totals[saved.id] },
+        promotions: used.promotions.filter((p) => p.bathroomId === saved.id),
+      });
+    },
+    [used, addMapPlaces, take],
+  );
   // Until the first letters are looked up there are no results, which isn't the same as none.
-  return { results: q ? results : null, searching: searching || q !== fold(query), failed };
+  return { results: q ? results : null, totals: used?.totals ?? NO_TOTALS, pick, searching: searching || q !== fold(query), failed };
 }

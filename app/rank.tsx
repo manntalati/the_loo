@@ -12,10 +12,10 @@ import { Field } from '@/components/ui/Field';
 import { Divider, LinkRow, Screen, Section } from '@/components/ui/Layout';
 import { ScoreTile } from '@/components/ui/ScoreTile';
 import { Txt } from '@/components/ui/Txt';
-import { usePlaceSearch } from '@/components/map/useMapPlaces';
+import { useBathroomsNear, usePlaceSearch } from '@/components/map/useMapPlaces';
 import { BUCKET_LABEL } from '@/constants/places';
 import { AMENITY_TAGS, CONDITION_TAGS } from '@/constants/tags';
-import { FEATURED_CITIES, findCity, nearestCity } from '@/lib/cities';
+import { nearestCity, startingPoint } from '@/lib/cities';
 import { plural } from '@/lib/format';
 import { distanceMeters } from '@/lib/geo';
 import { choosePhoto, UNREADABLE_PHOTO } from '@/lib/photo';
@@ -24,6 +24,7 @@ import { BUCKETS, answerSearch, flatten, nextOpponent, startSearch, type Answer,
 import type { Bathroom, Bucket } from '@/lib/types';
 import { cityAt } from '@/lib/area';
 import { useAppStore } from '@/store/AppStore';
+import { useBathrooms } from '@/store/views';
 import { useLocation } from '@/store/LocationContext';
 import { Colors, Radius, Space, scoreTone } from '@/theme';
 
@@ -46,13 +47,13 @@ export default function RankScreen() {
   const store = useAppStore();
   const { bathrooms, me, rank, addBathroom, rankingOf, scoreOf } = store;
   const { location } = useLocation();
-  const origin = location ?? findCity(me.city) ?? findCity(FEATURED_CITIES[0])!;
+  const origin = startingPoint(location, me.city);
 
   const [step, setStep] = useState<Step>(params.bathroomId ? 'visit' : params.add ? 'new' : 'pick');
   const [query, setQuery] = useState('');
-  const [place, setPlace] = useState<Bathroom | undefined>(
-    params.bathroomId ? store.bathroom(params.bathroomId) : undefined,
-  );
+  const asked = useBathrooms(params.bathroomId ? [params.bathroomId] : []);
+  const [picked, setPlace] = useState<Bathroom | undefined>();
+  const place = picked ?? (params.bathroomId ? store.bathroom(params.bathroomId) : undefined);
   const [draft, setDraft] = useState<PlaceDraft>({
     venue: params.add && params.add !== '1' ? params.add : '',
     name: '',
@@ -63,14 +64,16 @@ export default function RankScreen() {
     spot: origin,
   });
 
-  const { results, searching } = usePlaceSearch(query, origin, 20);
+  const { results, totals, pick, searching } = usePlaceSearch(query, origin, 20);
+  // Also shows what's already there when adding a place somewhere else.
+  useBathroomsNear(step === 'new' ? draft.spot : step === 'pick' ? origin : null);
   useEffect(() => {
     if (!params.add || !location) return;
     cityAt(location).then((city) => city && setDraft((d) => ({ ...d, city: d.city || city })));
     // Only on the way in. After that the pin may be anywhere.
   }, []);
 
-  const previous = place && store.ratingBy(store.meId, place.id);
+  const previous = params.bathroomId ? store.ratingBy(store.meId, params.bathroomId) : undefined;
   const [bucket, setBucket] = useState<Bucket | null>(null);
   const [amenities, setAmenities] = useState<string[]>(previous?.amenities ?? []);
   const [conditions, setConditions] = useState<string[]>([]);
@@ -94,7 +97,7 @@ export default function RankScreen() {
   }, [bathrooms, origin, query, results]);
 
   const choose = (bathroom: Bathroom) => {
-    store.addMapPlaces([bathroom]);
+    pick(bathroom);
     const mine = store.ratingBy(store.meId, bathroom.id);
     setPlace(bathroom);
     setAmenities(mine?.amenities ?? []);
@@ -179,6 +182,7 @@ export default function RankScreen() {
             <View key={bathroom.id}>
               <PlaceRow
                 bathroom={bathroom}
+                totals={totals[bathroom.id]}
                 distanceM={distanceM}
                 score={scoreOf(store.meId, bathroom.id)}
                 onPress={() => choose(bathroom)}
@@ -243,6 +247,7 @@ export default function RankScreen() {
   }
 
   if (!place) {
+    if (asked.loading) return <Screen>{null}</Screen>;
     return (
       <Screen>
         <Txt>That bathroom is no longer here.</Txt>
@@ -252,7 +257,7 @@ export default function RankScreen() {
   }
 
   if (step === 'visit') {
-    const friends = store.followingOf(store.meId).flatMap((id) => store.user(id) ?? []);
+    const friends = (store.follows[store.meId] ?? []).flatMap((id) => store.user(id) ?? []);
     return (
       <Screen footer={<Button label="Continue" onPress={startCompare} disabled={!bucket} />}>
         <View style={styles.tight}>

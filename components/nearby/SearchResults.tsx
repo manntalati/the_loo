@@ -11,7 +11,6 @@ import { findSpot } from '@/lib/area';
 import { FEATURED_CITIES, findCity, fold, searchCities, type City } from '@/lib/cities';
 import type { LatLng } from '@/lib/geo';
 import type { PlaceType } from '@/lib/types';
-import { useAppStore } from '@/store/AppStore';
 import { Colors, Space } from '@/theme';
 
 interface SearchResultsProps {
@@ -31,8 +30,7 @@ const matchingTypes = (query: string) => {
 /** Takes over the Nearby screen while someone is searching. */
 export function SearchResults({ query, origin, onCity, onType }: SearchResultsProps) {
   const router = useRouter();
-  const { addMapPlaces } = useAppStore();
-  const { results: found, searching, failed } = usePlaceSearch(query, origin);
+  const { results: found, totals, pick, searching, failed } = usePlaceSearch(query, origin);
   const results = found ?? [];
   const [notFound, setNotFound] = useState<string | null>(null);
   const typed = query.trim();
@@ -60,10 +58,11 @@ export function SearchResults({ query, origin, onCity, onType }: SearchResultsPr
       renderItem={({ item: { bathroom, distanceM } }) => (
         <PlaceRow
           bathroom={bathroom}
+          totals={totals[bathroom.id]}
           distanceM={distanceM}
           showCity
           onPress={() => {
-            addMapPlaces([bathroom]);
+            pick(bathroom);
             router.push(`/bathroom/${bathroom.id}`);
           }}
         />

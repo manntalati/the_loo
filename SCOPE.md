@@ -68,10 +68,10 @@ ringed map pin and an offer card people show at the counter.
    Restrooms for confirmed ones, move off the free map servers, and add a credits screen.
 5. **Business side.** Decide how to prove someone owns a place (approval is by hand
    today), set a price, and check Apple's rules on selling ads inside the app.
-6. **Load less.** The place list scales: phones only ask for what's near, or what matches a
-   search. Activity doesn't. The app downloads every ranking, profile and comment when it
-   opens, about 370 bytes a ranking and one request per 1,000. At 40,000 rankings that
-   measured 41 requests and 17 MB. Before a few thousand rankings: have the database keep
-   each bathroom's score and count, send those with the places near you, page the feed, and
-   load a profile's list when it's opened.
+6. **Next limits.** Each screen now loads its own page, and the database keeps every
+   bathroom's score and count. Measured with 500,000 rankings by 4,000 people: every call
+   took 40 ms or less, and opening the app downloaded about 460 KB before compression, mostly
+   the places near you. Before, it took 17 MB at 40,000 rankings. Next to watch: the free
+   Supabase plan's 500 MB, most of it the place list, and the list of removed places, which
+   every phone still downloads whole.
 7. **Sign in with Apple.** Quicker than a password, and required if you add Google.

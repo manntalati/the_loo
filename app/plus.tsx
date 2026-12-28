@@ -9,7 +9,10 @@ import { Txt } from '@/components/ui/Txt';
 import type { IoniconName } from '@/constants/tags';
 import { IS_PREVIEW_BILLING, PLUS_PRICE, purchasePlus, restorePlus } from '@/lib/billing';
 import { plural, shortDate } from '@/lib/format';
+import { startingPoint } from '@/lib/cities';
 import { useAppStore } from '@/store/AppStore';
+import { useLocation } from '@/store/LocationContext';
+import { useCodesNear } from '@/store/views';
 import { Colors, Radius, Space } from '@/theme';
 
 const PERKS: { icon: IoniconName; title: string; body: string }[] = [
@@ -21,10 +24,10 @@ const PERKS: { icon: IoniconName; title: string; body: string }[] = [
 export default function PlusScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { plusSince, setPlus, codes, signedIn } = useAppStore();
+  const { plusSince, setPlus, me, signedIn } = useAppStore();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const codeCount = new Set(codes.map((c) => c.bathroomId)).size;
+  const { total: codeCount } = useCodesNear(startingPoint(useLocation().location, me.city));
 
   const run = async (task: () => Promise<void>) => {
     setBusy(true);

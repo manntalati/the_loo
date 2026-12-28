@@ -12,6 +12,7 @@ import { Chip } from '@/components/ui/Chip';
 import { ConfirmRow } from '@/components/ui/Confirm';
 import { Divider, EmptyState, LinkRow, Screen, Section } from '@/components/ui/Layout';
 import { ScoreTile } from '@/components/ui/ScoreTile';
+import { MoreBelow, Nothing } from '@/components/ui/Loading';
 import { Txt } from '@/components/ui/Txt';
 import { ACCESS, PLACE_TYPES } from '@/constants/places';
 import { amenityById, type IoniconName } from '@/constants/tags';
@@ -19,8 +20,9 @@ import { formatScore, plural } from '@/lib/format';
 import { goHome } from '@/lib/navigation';
 import { isUnconfirmed } from '@/lib/places';
 import { isMapPlace } from '@/lib/restrooms';
-import { useBathroom } from '@/components/map/useMapPlaces';
+import type { Rating } from '@/lib/types';
 import { useAppStore } from '@/store/AppStore';
+import { useBathroomPage } from '@/store/views';
 import { Colors, Radius, Space } from '@/theme';
 
 /** Everything about one bathroom. Can I get in, is it any good, how do I get there. */
@@ -28,8 +30,8 @@ export default function BathroomScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const store = useAppStore();
-  const { wantToGo, managedIds, guides, countPromotion } = store;
-  const { bathroom, loading } = useBathroom(id);
+  const { wantToGo, managedIds, countPromotion } = store;
+  const { bathroom, mine, friends, others, guides: inGuides, ...view } = useBathroomPage(id);
   const promotion = store.promotionFor(id);
   const promotionId = promotion?.id;
 
@@ -38,23 +40,17 @@ export default function BathroomScreen() {
   }, [promotionId, countPromotion]);
 
   if (!bathroom) {
-    if (loading) return <Screen>{null}</Screen>;
     return (
       <Screen>
-        <EmptyState title="Bathroom not found" body="It may have been removed. Go back and pick another one." />
+        <Nothing view={view} empty={<EmptyState title="Bathroom not found" body="It may have been removed. Go back and pick another one." />} />
       </Screen>
     );
   }
 
   const stats = store.statsFor(id);
-  const ratings = store.ratingsFor(id);
-  const friendRatings = ratings.filter((r) => r.userId === store.meId || store.isFollowing(r.userId));
-  const otherRatings = ratings.filter((r) => !friendRatings.includes(r));
-  const inGuides = guides.filter((g) => g.stops.some((s) => s.bathroomId === id));
   const unconfirmed = isUnconfirmed(bathroom, stats.ratingCount);
   const saved = wantToGo.includes(id);
   const managed = managedIds.includes(id);
-  const mine = store.signedIn ? store.ratingBy(store.meId, id) : undefined;
   const deletable = store.canDelete(bathroom);
 
   const openDirections = () => {
@@ -163,15 +159,17 @@ export default function BathroomScreen() {
           </Section>
         ) : null}
 
-        {ratings.length === 0 && !unconfirmed ? (
+        {stats.ratingCount === 0 && !unconfirmed ? (
           <EmptyState title="Nobody has ranked this one" body="Go first and set the bar." />
         ) : null}
         {store.signedIn ? (
           <>
-            <Ratings title="From you and friends" ratings={friendRatings} />
-            <Ratings title={friendRatings.length ? 'From everyone else' : 'From everyone'} ratings={otherRatings} />
+            <Ratings title="From you and friends" ratings={friends} />
+            <Ratings title={friends.length ? 'From everyone else' : 'From everyone'} ratings={others} />
+            {stats.ratingCount > 0 && !friends.length && !others.length ? <Nothing view={view} empty={null} /> : null}
+            <MoreBelow view={view} button />
           </>
-        ) : ratings.length ? (
+        ) : stats.ratingCount > 0 ? (
           <LinkRow
             icon="people-outline"
             title="See what people said"
@@ -254,7 +252,7 @@ export default function BathroomScreen() {
   );
 }
 
-function Ratings({ title, ratings }: { title: string; ratings: ReturnType<ReturnType<typeof useAppStore>['ratingsFor']> }) {
+function Ratings({ title, ratings }: { title: string; ratings: Rating[] }) {
   if (ratings.length === 0) return null;
   return (
     <Section title={title}>

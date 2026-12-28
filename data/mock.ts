@@ -6,6 +6,7 @@ import type {
   Promotion,
   Ranking,
   Rating,
+  Reactions,
   User,
 } from '@/lib/types';
 
@@ -146,18 +147,26 @@ export const seedFollows = (): Record<string, string[]> => ({
   'u-theo': ['u-jordan'],
 });
 
-export const seedLikes = (): Record<string, string[]> => ({
-  'r-b-prairie-u-alex': ['u-priya', 'u-jordan', 'u-mei'],
-  'r-b-juniper-u-jordan': ['u-theo', 'u-alex'],
-  'r-b-kernel-u-priya': ['u-alex'],
-  [`r-b-krannert-${ME}`]: ['u-jordan', 'u-priya'],
-});
-
 export const seedComments = (): Comment[] => [
   { id: 'c-1', ratingId: 'r-b-prairie-u-alex', userId: 'u-priya', text: 'Real flowers or fake flowers?', createdAt: daysAgo(0.08) },
   { id: 'c-2', ratingId: 'r-b-prairie-u-alex', userId: 'u-alex', text: 'Real. I checked.', createdAt: daysAgo(0.05) },
   { id: 'c-3', ratingId: 'r-b-juniper-u-jordan', userId: 'u-alex', text: 'Adding this to my Chicago list.', createdAt: daysAgo(1) },
 ];
+
+const LIKES: Record<string, string[]> = {
+  'r-b-prairie-u-alex': ['u-priya', 'u-jordan', 'u-mei'],
+  'r-b-juniper-u-jordan': ['u-theo', 'u-alex'],
+  'r-b-kernel-u-priya': ['u-alex'],
+  [`r-b-krannert-${ME}`]: ['u-jordan', 'u-priya'],
+};
+
+export const seedReactions = (): Record<string, Reactions> => {
+  const all: Record<string, Reactions> = {};
+  const at = (id: string) => (all[id] ??= { likes: 0, liked: false, comments: 0 });
+  for (const [id, people] of Object.entries(LIKES)) at(id).likes = people.length;
+  for (const comment of seedComments()) at(comment.ratingId).comments += 1;
+  return all;
+};
 
 export const seedGuides = (): Guide[] => [
   {

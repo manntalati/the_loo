@@ -10,10 +10,10 @@ import { Space } from '@/theme';
 export const cleanHandle = (raw: string) => raw.toLowerCase().replace(/[^a-z0-9_.]/g, '').slice(0, 20);
 
 /** Why this profile cannot be saved yet, or null when it can. */
-export function profileProblem(fields: Fields, users: User[], myId: string): string | null {
+export function profileProblem(fields: Fields, taken: boolean | null): string | null {
   if (!fields.name.trim()) return 'Add your name';
   if (fields.handle.length < 3) return 'Usernames need at least 3 characters';
-  if (users.some((u) => u.id !== myId && u.handle === fields.handle)) return 'That username is taken';
+  if (taken) return 'That username is taken';
   if (!fields.city.trim()) return 'Add your city';
   return null;
 }

@@ -111,6 +111,7 @@ npm run test:server
 | Profiles: photo, color, favorites | `app/edit-profile.tsx`, `components/people/ProfileView.tsx`, `theme/profile.ts` |
 | Reporting, blocking, moderation | `app/report.tsx`, `app/blocked.tsx`, `app/reports.tsx`, `lib/visibility.ts` |
 | App state, and saving it | `store/AppStore.tsx`, `lib/server.ts` |
+| What each screen loads, a page at a time | `store/views.ts`, `store/useView.ts`, `lib/cache.ts` |
 | Database, and who can do what | `supabase/migrations` |
 | Colors and type | `theme` |
 

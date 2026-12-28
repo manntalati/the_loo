@@ -9,29 +9,30 @@ import { Avatar } from '@/components/ui/Avatar';
 import { ConfirmRow } from '@/components/ui/Confirm';
 import { Button } from '@/components/ui/Button';
 import { Divider, EmptyState, LinkRow, Screen } from '@/components/ui/Layout';
+import { Nothing } from '@/components/ui/Loading';
 import { Txt } from '@/components/ui/Txt';
 import { timeAgo } from '@/lib/format';
 import { useAppStore } from '@/store/AppStore';
+import { useVisit } from '@/store/views';
 import { Colors, Font, Radius, Space } from '@/theme';
 
 /** One visit with its comments. */
 export default function ActivityScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { meId, ratings, comments, user, bathroom, addComment, removeRating } = useAppStore();
+  const { meId, user, bathroom, addComment, removeRating } = useAppStore();
+  const { rating, comments: thread, ...view } = useVisit(id);
   const [text, setText] = useState('');
 
-  const rating = ratings.find((r) => r.id === id);
   const place = rating && bathroom(rating.bathroomId);
   if (!rating || !place) {
     return (
       <Screen>
-        <EmptyState title="This visit is gone" body="It may have been deleted." />
+        <Nothing view={view} empty={<EmptyState title="This visit is gone" body="It may have been deleted." />} />
       </Screen>
     );
   }
 
-  const thread = comments.filter((c) => c.ratingId === rating.id);
   const send = () => {
     addComment(rating.id, text.trim());
     setText('');
@@ -63,7 +64,7 @@ export default function ActivityScreen() {
           <Divider />
         </View>
         {thread.length === 0 ? (
-          <Txt tone="soft">No comments yet.</Txt>
+          <Nothing view={view} empty={<Txt tone="soft">No comments yet.</Txt>} />
         ) : (
           thread.map((comment) => {
             const author = user(comment.userId);

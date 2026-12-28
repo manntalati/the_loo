@@ -76,7 +76,7 @@ export type Bucket = 'liked' | 'fine' | 'disliked';
 /** One person's bathroom ids, best first, in each bucket. Scores derive from this. */
 export type Ranking = Record<Bucket, string[]>;
 
-/** One person's log of one bathroom. The score is not stored: see lib/ranking.ts. */
+/** One person's log of one bathroom. */
 export interface Rating {
   id: string;
   bathroomId: string;
@@ -88,6 +88,37 @@ export interface Rating {
   /** People they went with. */
   withUserIds?: string[];
   createdAt: string;
+  /** What the server worked out from their list. Mine comes from my list: see lib/ranking.ts. */
+  score?: number;
+}
+
+/** What other people did with a visit. */
+export interface Reactions {
+  likes: number;
+  liked: boolean;
+  comments: number;
+}
+
+/** What everyone but me made of a bathroom. My own score is added on the phone. */
+export interface Totals {
+  /** How many ranked it, and what their scores add up to. */
+  count: number;
+  sum: number;
+  /** How many of them ticked each amenity. */
+  tags: Record<string, number>;
+  /** People I follow who ranked it. */
+  friends: { id: string; score: number }[];
+}
+
+/** The numbers shown beside a person. */
+export interface PersonFacts {
+  ranked: number;
+  cities: number;
+  followers: number;
+  following: number;
+  /** How many people I follow also follow them. */
+  mutual: number;
+  followsMe: boolean;
 }
 
 export interface Comment {

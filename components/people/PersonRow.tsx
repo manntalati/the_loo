@@ -9,10 +9,10 @@ import { useAppStore } from '@/store/AppStore';
 import { Colors, Space } from '@/theme';
 
 export function FollowButton({ userId, full }: { userId: string; full?: boolean }) {
-  const { meId, isFollowing, followingOf, toggleFollow } = useAppStore();
+  const { meId, isFollowing, factsFor, toggleFollow } = useAppStore();
   if (userId === meId) return null;
   const following = isFollowing(userId);
-  const followsMe = followingOf(userId).includes(meId);
+  const { followsMe } = factsFor(userId);
   return (
     <Button
       small={!full}

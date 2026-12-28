@@ -35,21 +35,29 @@ export function mergePlaces(saved: Bathroom[], fromMaps: Bathroom[], removedIds:
 
 /** About 100 meters, in degrees of latitude. */
 const PIN_SPACING = 0.0009;
+/** With more ranked places than this around, they have to be spread out too. */
+const MANY_RANKED = 40;
 
-/** The closest places first, skipping unranked ones that would land on top of another pin. */
+/**
+ * The closest places first, skipping ones that would land on top of another pin. Ranked
+ * places come before the rest. The further out, the more room each gets, so a busy
+ * downtown shows some of each neighborhood instead of one pile of pins.
+ */
 export function spreadPins<T extends { bathroom: Bathroom; stats: { avgScore: number | null }; distanceM: number }>(places: T[], limit: number): T[] {
   const taken = new Set<string>();
-  const cell = ({ bathroom: { lat, lng } }: T) =>
-    `${Math.round(lat / PIN_SPACING)},${Math.round((lng * Math.cos((lat * Math.PI) / 180)) / PIN_SPACING)}`;
+  const cell = ({ bathroom: { lat, lng }, distanceM }: T) => {
+    const size = PIN_SPACING * 2 ** Math.max(0, Math.round(Math.log2(distanceM / 150)));
+    return [size, Math.round(lat / size), Math.round((lng * Math.cos((lat * Math.PI) / 180)) / size)].join();
+  };
+  const take = (p: T) => {
+    const at = cell(p);
+    return !taken.has(at) && !!taken.add(at);
+  };
   const byDistance = [...places].sort((a, b) => a.distanceM - b.distanceM);
-  const ranked = byDistance.filter((p) => p.stats.avgScore != null).slice(0, limit);
-  ranked.forEach((p) => taken.add(cell(p)));
-  const rest = byDistance.filter((p) => {
-    if (p.stats.avgScore != null || taken.has(cell(p))) return false;
-    taken.add(cell(p));
-    return true;
-  });
-  return [...ranked, ...rest].slice(0, limit);
+  const ranked = byDistance.filter((p) => p.stats.avgScore != null);
+  const shown = ranked.length > MANY_RANKED ? ranked.filter(take).slice(0, limit) : ranked;
+  shown.forEach(take);
+  return [...shown, ...byDistance.filter((p) => p.stats.avgScore == null && take(p))].slice(0, limit);
 }
 
 /** What someone might be adding again: a similar name close to where they put the pin. */

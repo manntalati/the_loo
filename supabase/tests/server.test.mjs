@@ -8,6 +8,8 @@ import { before, test } from 'node:test';
 
 import { createClient } from '@supabase/supabase-js';
 
+import { BUCKETS, scoreAt, scoresOf } from '../../lib/ranking.ts';
+
 const env = JSON.parse(
   execFileSync('npx', ['supabase', 'status', '-o', 'json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }),
 );
@@ -346,4 +348,182 @@ test('deleting an account removes the person and their visits', async () => {
   assert.equal(must(await ana.api.from('profiles').select('id').eq('id', cat.id)).length, 0);
   assert.equal(must(await ana.api.from('ratings').select('id').eq('user_id', cat.id)).length, 0);
   assert.ok((await cat.api.auth.signInWithPassword({ email: `cat-${run}@example.com`, password: 'correct horse 9' })).error);
+});
+
+// What each screen loads. Every one is a single call that returns only what it shows.
+
+const page = async (who, name, args) => must(await who.rpc(name, args));
+const cardFor = async (who, id) => (await page(who, 'bathrooms_by_id', { p_ids: [id] })).bathrooms[0];
+const spot = async (who, venue, lat = 41.2, lng = -89.1) => {
+  const id = randomUUID();
+  must(await who.api.from('bathrooms').insert({
+    id, venue: `${venue} ${run}`, name: 'Main', place_type: 'cafe', city: 'Peru', lat, lng, created_by: who.id,
+  }));
+  return id;
+};
+
+test('the database scores a list the same way the phone does', async () => {
+  const eve = await member('eve');
+  const ids = await Promise.all(Array.from({ length: 7 }, (_, i) => spot(eve, `Score ${i}`)));
+  const phone = { liked: [], fine: [], disliked: [] };
+  for (const [i, id] of ids.entries()) {
+    const bucket = BUCKETS[i % 5 === 0 ? 2 : i % 2];
+    phone[bucket].unshift(id);
+    must(await rank(eve, id, bucket, 0));
+  }
+  const rows = must(await eve.api.from('ratings').select('bathroom_id, score').eq('user_id', eve.id));
+  assert.deepEqual(new Map(rows.map((r) => [r.bathroom_id, r.score])), new Map(rows.map((r) => [r.bathroom_id, scoresOf(phone).get(r.bathroom_id)])));
+});
+
+test('totals follow every change, even when people rank at the same moment', async () => {
+  const people = await Promise.all(['tot1', 'tot2', 'tot3', 'tot4'].map(member));
+  const ids = await Promise.all(['A', 'B', 'C', 'D', 'E'].map((n) => spot(people[0], `Total ${n}`)));
+  // Everyone ranks everything at once, in different orders: the way to find a deadlock.
+  await Promise.all(people.flatMap((who, i) => ids.map(async (_, j) =>
+    must(await rank(who, ids[(j * (i + 1) + i) % 5], j % 2 ? 'liked' : 'fine', 0, { p_amenities: i ? ['baby'] : ['baby', 'paid'] })))));
+
+  const correct = async (left) => {
+    const rows = must(await admin.from('ratings').select('bathroom_id, score, amenities').in('bathroom_id', ids));
+    for (const b of must(await admin.from('bathrooms').select('*').in('id', ids))) {
+      const mine = rows.filter((r) => r.bathroom_id === b.id);
+      assert.equal(b.raters, mine.length);
+      assert.equal(b.raters, left);
+      assert.equal(b.score_sum.toFixed(1), mine.reduce((sum, r) => sum + r.score, 0).toFixed(1));
+      assert.equal(b.tags.baby ?? 0, mine.filter((r) => r.amenities.includes('baby')).length);
+      assert.equal(b.tags.paid ?? 0, mine.filter((r) => r.amenities.includes('paid')).length);
+    }
+  };
+  await correct(4);
+  await Promise.all(ids.map(async (id) => must(await people[0].api.rpc('unrank_bathroom', { p_bathroom_id: id }))));
+  await correct(3);
+  assert.equal(must(await admin.from('profiles').select('ranked').eq('id', people[1].id).single()).ranked, 5);
+  must(await people[1].api.rpc('delete_account'));
+  await correct(2);
+  must(await admin.from('bathrooms').delete().eq('id', ids[0]));
+  assert.equal(must(await admin.from('profiles').select('ranked').eq('id', people[2].id).single()).ranked, 4);
+});
+
+test('a bathroom card leaves out your own score and names only friends', async () => {
+  const [ida, joe, kim] = await Promise.all(['ida', 'joe', 'kim'].map(member));
+  const id = await spot(ida, 'Card');
+  must(await rank(ida, id, 'liked', 0, { p_amenities: ['baby'] }));
+  must(await rank(joe, id, 'fine', 0, { p_amenities: ['baby'] }));
+  must(await rank(kim, id, 'disliked', 0));
+  must(await ida.api.from('follows').insert({ follower_id: ida.id, followee_id: joe.id }));
+
+  const seen = await cardFor(ida.api, id);
+  assert.equal(seen.raters, 2);
+  assert.equal(seen.score_sum, scoreAt('fine', 0, 1) + scoreAt('disliked', 0, 1));
+  assert.equal(seen.tags.baby, 1);
+  assert.deepEqual(seen.friends, [{ id: joe.id, score: scoreAt('fine', 0, 1) }]);
+  const open = await cardFor(guest, id);
+  assert.equal(open.raters, 3);
+  const text = JSON.stringify([open, await page(guest, 'bathroom_page', { p_id: id })]);
+  for (const who of [ida, joe, kim]) assert.equal(text.includes(who.id), false, 'a guest never learns who');
+
+  const near = await page(guest, 'bathrooms_near', { p_lat: 41.2, p_lng: -89.1 });
+  assert.ok(near.bathrooms.some((b) => b.id === id));
+  assert.equal(near.reach, null);
+  const found = await page(guest, 'search_bathrooms', { p_query: `Cárd ${run}`, p_lat: 0, p_lng: 0 });
+  assert.deepEqual(found.bathrooms.map((b) => b.id), [id]);
+
+  must(await ida.api.rpc('block_user', { p_user_id: joe.id }));
+  assert.equal((await cardFor(ida.api, id)).friends, undefined);
+});
+
+test('the feed comes a page at a time, without repeats or blocked people', async () => {
+  const [lou, max, ned] = await Promise.all(['lou', 'max', 'ned'].map(member));
+  const ids = await Promise.all(Array.from({ length: 13 }, (_, i) => spot(max, `Feed ${i}`)));
+  for (const who of [max, ned]) for (const id of ids) must(await rank(who, id, 'liked', 0));
+  must(await lou.api.from('follows').insert({ follower_id: lou.id, followee_id: max.id }));
+  must(await lou.api.from('follows').insert({ follower_id: lou.id, followee_id: ned.id }));
+
+  const first = await page(lou.api, 'feed', { p_everyone: false });
+  const second = await page(lou.api, 'feed', { p_everyone: false, p_after: first.next });
+  assert.deepEqual([first.ids.length, second.ids.length, second.next], [20, 6, null]);
+  assert.equal(new Set([...first.ids, ...second.ids]).size, 26);
+  const when = new Map([...first.visits, ...second.visits].map((v) => [v.id, v.created_at]));
+  const order = [...first.ids, ...second.ids].map((id) => when.get(id));
+  assert.deepEqual(order, [...order].sort().reverse());
+  // Everything needed to draw them came along.
+  assert.deepEqual(new Set(first.people.map((p) => p.name)), new Set(['max', 'ned']));
+  assert.ok(first.visits.every((v) => first.bathrooms.some((b) => b.id === v.bathroom_id)));
+
+  must(await ned.api.rpc('block_user', { p_user_id: lou.id }));
+  const calls = [
+    ['feed', { p_everyone: true }], ['feed', { p_everyone: false }], ['bathroom_page', { p_id: ids[0] }],
+    ['person_page', { p_id: ned.id }], ['find_people', { p_query: 'ned' }], ['people_to_follow', {}],
+    ['leaderboard', { p_everyone: true }], ['home', {}], ['connections_page', { p_id: max.id, p_followers: true }],
+  ];
+  for (const [name, args] of calls) {
+    assert.equal(JSON.stringify(await page(lou.api, name, args)).includes(ned.id), false, `${name} shows someone who blocked you`);
+  }
+});
+
+test("a profile comes with its numbers, taste match and list in order", async () => {
+  const [oli, pam, quin] = await Promise.all(['oli', 'pam', 'quin'].map(member));
+  const ids = await Promise.all(['W', 'X', 'Y', 'Z'].map((n) => spot(oli, `Taste ${n}`)));
+  for (const [i, id] of ids.entries()) {
+    must(await rank(oli, id, 'liked', i));
+    must(await rank(pam, id, 'liked', i === 3 ? 0 : i)); // agrees on three pairs of six
+  }
+  must(await oli.api.from('follows').insert({ follower_id: oli.id, followee_id: quin.id }));
+  must(await quin.api.from('follows').insert({ follower_id: quin.id, followee_id: pam.id }));
+  must(await pam.api.from('follows').insert({ follower_id: pam.id, followee_id: oli.id }));
+  const seen = await page(oli.api, 'person_page', { p_id: pam.id });
+  assert.deepEqual(seen.facts[pam.id], { ranked: 4, cities: 1, followers: 1, following: 1, mutual: 1 });
+  assert.equal(seen.match, 50);
+  assert.deepEqual(seen.areas, ['Peru']);
+  const placeOf = new Map(seen.visits.map((v) => [v.id, v.bathroom_id]));
+  assert.deepEqual(seen.ids.map((id) => placeOf.get(id)), [ids[3], ids[0], ids[1], ids[2]]);
+  assert.equal(seen.people.find((p) => p.id === pam.id).follows_me, true);
+  assert.deepEqual((await page(oli.api, 'person_page', { p_id: pam.id, p_city: 'Nowhere' })).ids, []);
+  assert.equal((await page(oli.api, 'person_page', { p_id: quin.id })).match, null);
+  // A friend of a friend comes first.
+  assert.equal((await page(oli.api, 'people_to_follow')).ids[0], pam.id);
+
+  assert.equal(await page(oli.api, 'handle_taken', { p_handle: `pam_${run}` }), true);
+  assert.equal(await page(oli.api, 'handle_taken', { p_handle: `oli_${run}` }), false, 'your own is fine');
+});
+
+test('home, guides, visits and codes return what their screens show', async () => {
+  const [ray, sue] = await Promise.all(['ray', 'sue'].map(member));
+  const [a, b] = [await spot(ray, 'Home A'), await spot(ray, 'Home B')];
+  must(await rank(ray, a, 'liked', 0));
+  must(await sue.api.from('want_to_go').insert({ user_id: sue.id, bathroom_id: b }));
+  const guideId = randomUUID();
+  must(await ray.api.from('guides').insert({ id: guideId, owner_id: ray.id, title: 'Trip', area: `Peru ${run}`, stops: [{ bathroomId: a }, { bathroomId: b }] }));
+  must(await sue.api.from('saved_guides').insert({ user_id: sue.id, guide_id: guideId }));
+
+  const home = await page(sue.api, 'home');
+  assert.deepEqual([home.want, home.saved, home.following, home.moderator], [[b], [guideId], [], false]);
+  assert.deepEqual(home.guides.map((g) => g.id), [guideId]);
+  assert.ok(home.people.some((p) => p.id === sue.id) && home.people.some((p) => p.id === ray.id));
+  assert.deepEqual(Object.keys(await page(guest, 'home')), ['removed']);
+
+  const listed = await page(sue.api, 'guides_page', { p_area: `Peru ${run}` });
+  assert.deepEqual(listed.ids, [guideId]);
+  const guide = await page(sue.api, 'guide_page', { p_id: guideId });
+  assert.deepEqual(new Set(guide.bathrooms.map((x) => x.id)), new Set([a, b]));
+  assert.deepEqual(guide.visits.map((v) => [v.bathroom_id, v.score]), [[a, 8.4]]);
+  assert.deepEqual((await page(sue.api, 'bathroom_page', { p_id: a })).guide_ids, [guideId]);
+
+  const [visitId] = (await page(sue.api, 'bathroom_page', { p_id: a })).ids;
+  must(await sue.api.from('likes').insert({ rating_id: visitId, user_id: sue.id }));
+  must(await sue.api.from('comments').insert({ rating_id: visitId, user_id: sue.id, text: 'Agreed' }));
+  const visit = await page(ray.api, 'visit_page', { p_id: visitId });
+  assert.deepEqual([visit.visits[0].likes, visit.visits[0].liked, visit.visits[0].comments], [1, false, 1]);
+  assert.deepEqual(visit.comments.map((c) => c.text), ['Agreed']);
+
+  must(await ray.api.rpc('add_code', { p_bathroom_id: b, p_code: '7788' }));
+  for (const [who, code] of [[ray.api, '7788'], [sue.api, null], [guest, null]]) {
+    const near = await page(who, 'codes_near', { p_lat: 41.2, p_lng: -89.1 });
+    assert.ok(near.ids.includes(b) && near.total >= near.ids.length);
+    assert.equal(near.codes.find((c) => c.bathroom_id === b).code, code);
+    assert.equal((await page(who, 'bathroom_page', { p_id: b })).codes[0].code, code);
+  }
+  for (const [name, args] of [['feed', { p_everyone: true }], ['person_page', { p_id: ray.id }], ['find_people', { p_query: 'ray' }],
+    ['visit_page', { p_id: visitId }], ['leaderboard', { p_everyone: true }], ['guide_page', { p_id: guideId }], ['handle_taken', { p_handle: 'ray' }]]) {
+    refused(await guest.rpc(name, args), `a guest calling ${name}`);
+  }
 });

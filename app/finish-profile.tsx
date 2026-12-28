@@ -9,18 +9,19 @@ import { Screen } from '@/components/ui/Layout';
 import { Txt } from '@/components/ui/Txt';
 import { goHome } from '@/lib/navigation';
 import { useAppStore } from '@/store/AppStore';
+import { useHandleTaken } from '@/store/views';
 import { Space } from '@/theme';
 
 /** The last step of signing up. Also catches anyone who quit halfway through. */
 export default function FinishProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { meId, users, createProfile, signOut } = useAppStore();
+  const { createProfile, signOut } = useAppStore();
   const [fields, setFields] = useState({ name: '', handle: '', city: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const started = fields.name || fields.handle || fields.city;
-  const problem = profileProblem(fields, users, meId);
+  const problem = profileProblem(fields, useHandleTaken(fields.handle));
   const message = error ?? (started ? problem : null);
 
   const save = async () => {

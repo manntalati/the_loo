@@ -11,34 +11,35 @@ import { Chip } from '@/components/ui/Chip';
 import { Confirm } from '@/components/ui/Confirm';
 import { Divider, EmptyState } from '@/components/ui/Layout';
 import { ScoreTile } from '@/components/ui/ScoreTile';
+import { MoreBelow, Nothing } from '@/components/ui/Loading';
+import { usePullToRefresh } from '@/components/ui/refresh';
 import { Tabs } from '@/components/ui/Tabs';
 import { Txt } from '@/components/ui/Txt';
-import { flatten } from '@/lib/ranking';
 import type { User } from '@/lib/types';
 import { useAppStore } from '@/store/AppStore';
+import type { useProfile } from '@/store/views';
 import { Colors, Radius, Space } from '@/theme';
 
 type TabId = 'been' | 'want' | 'guides';
 
 /** A person's page. Shared by the You tab and everyone else's profile. */
-export function ProfileView({ user }: { user: User }) {
+export function ProfileView({ user, profile, city, onCity }: {
+  user: User;
+  profile: ReturnType<typeof useProfile>;
+  city: string | null;
+  onCity: (city: string | null) => void;
+}) {
   const router = useRouter();
   const store = useAppStore();
   const mine = user.id === store.meId;
   const [tab, setTab] = useState<TabId>('been');
-  const [city, setCity] = useState<string | null>(null);
+  const refreshControl = usePullToRefresh();
   const [editing, setEditing] = useState(false);
   /** The bathroom I'm being asked about taking off my list. */
   const [removing, setRemoving] = useState<string | null>(null);
 
-  const ranked = flatten(store.rankingOf(user.id)).flatMap((id) => store.bathroom(id) ?? []);
-  const cities = [...new Set(ranked.map((b) => b.city))];
-  const activeCity = city && cities.includes(city) ? city : null;
-  const guides = store.guides.filter((g) => g.ownerId === user.id);
+  const { facts, cities, ranked, favorites, guides, match } = profile;
   const want = store.wantToGo.flatMap((id) => store.bathroom(id) ?? []);
-  // One that has left their list isn't much of a favorite.
-  const favorites = (user.favoriteIds ?? []).flatMap((id) => ranked.find((b) => b.id === id) ?? []);
-  const match = mine ? null : store.tasteMatchWith(user.id);
 
   const tabs: { id: TabId; label: string }[] = [
     { id: 'been', label: 'Been' },
@@ -47,7 +48,7 @@ export function ProfileView({ user }: { user: User }) {
   ];
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content} refreshControl={refreshControl}>
       <ProfileCover user={user} />
       <View style={styles.head}>
         <View>
@@ -58,14 +59,14 @@ export function ProfileView({ user }: { user: User }) {
         </View>
         {user.bio ? <Txt>{user.bio}</Txt> : null}
         <View style={styles.stats}>
-          <Stat value={ranked.length} label="ranked" />
+          <Stat value={facts.ranked} label="ranked" />
           <Stat
-            value={store.followersOf(user.id).length}
+            value={facts.followers}
             label="followers"
             onPress={() => router.push({ pathname: '/connections/[id]', params: { id: user.id, tab: 'followers' } })}
           />
           <Stat
-            value={store.followingOf(user.id).length}
+            value={facts.following}
             label="following"
             onPress={() => router.push({ pathname: '/connections/[id]', params: { id: user.id, tab: 'following' } })}
           />
@@ -97,7 +98,7 @@ export function ProfileView({ user }: { user: User }) {
           <View style={styles.favorites}>
             <Txt variant="heading">Favorites</Txt>
             <View style={styles.cards}>
-              {favorites.map((b) => (
+              {favorites.map(({ bathroom: b, score }) => (
                 <Pressable
                   key={b.id}
                   accessibilityRole="button"
@@ -105,7 +106,7 @@ export function ProfileView({ user }: { user: User }) {
                   onPress={() => router.push(`/bathroom/${b.id}`)}
                   style={({ pressed }) => [styles.card, pressed && { opacity: 0.65 }]}
                 >
-                  <ScoreTile score={store.scoreOf(user.id, b.id)} size={36} />
+                  <ScoreTile score={score} size={36} />
                   <Txt variant="metaStrong" numberOfLines={2}>
                     {b.venue}
                   </Txt>
@@ -122,9 +123,9 @@ export function ProfileView({ user }: { user: User }) {
         <>
           {cities.length > 1 ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cities}>
-              <Chip label="Everywhere" selected={!activeCity} onPress={() => setCity(null)} />
+              <Chip label="Everywhere" selected={!city} onPress={() => onCity(null)} />
               {cities.map((c) => (
-                <Chip key={c} label={c} selected={c === activeCity} onPress={() => setCity(c)} />
+                <Chip key={c} label={c} selected={c === city} onPress={() => onCity(c)} />
               ))}
             </ScrollView>
           ) : null}
@@ -141,14 +142,12 @@ export function ProfileView({ user }: { user: User }) {
               }}
             />
           ) : null}
-          {ranked
-            .filter((b) => !activeCity || b.city === activeCity)
-            .map((b, i) => (
+          {ranked.map(({ bathroom: b, score }, i) => (
               <View key={b.id}>
                 {i > 0 ? <Divider /> : null}
                 <View style={styles.row}>
                   <View style={styles.flex}>
-                    <PlaceRow bathroom={b} rank={i + 1} score={store.scoreOf(user.id, b.id)} />
+                    <PlaceRow bathroom={b} rank={i + 1} score={score} />
                   </View>
                   {editing && mine ? (
                     <IconButton icon="trash-outline" label={`Remove ${b.venue}`} color={Colors.danger} onPress={() => setRemoving(b.id)} />
@@ -171,11 +170,17 @@ export function ProfileView({ user }: { user: User }) {
                 ) : null}
               </View>
             ))}
+          <MoreBelow view={profile} button />
           {ranked.length === 0 ? (
-            <EmptyState
-              title={mine ? 'Rank your first bathroom' : 'Nothing ranked yet'}
-              body={mine ? 'Everyone has a favorite. Start with yours.' : 'Check back after their next road trip.'}
-              action={mine ? { label: 'Rank a bathroom', onPress: () => router.push('/rank') } : undefined}
+            <Nothing
+              view={profile}
+              empty={
+                <EmptyState
+                  title={mine ? 'Rank your first bathroom' : 'Nothing ranked yet'}
+                  body={mine ? 'Everyone has a favorite. Start with yours.' : 'Check back after their next road trip.'}
+                  action={mine ? { label: 'Rank a bathroom', onPress: () => router.push('/rank') } : undefined}
+                />
+              }
             />
           ) : null}
         </>
@@ -214,16 +219,16 @@ export function ProfileView({ user }: { user: User }) {
   );
 }
 
-function Stat({ value, label, onPress }: { value: number; label: string; onPress?: () => void }) {
+function Stat({ value, label, onPress }: { value: number | undefined; label: string; onPress?: () => void }) {
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={`${value} ${label}`}
+      accessibilityLabel={`${value ?? ''} ${label}`}
       disabled={!onPress}
       onPress={onPress}
       style={({ pressed }) => [styles.stat, pressed && { opacity: 0.65 }]}
     >
-      <Txt variant="heading">{value}</Txt>
+      <Txt variant="heading">{value ?? '–'}</Txt>
       <Txt variant="meta" tone="soft">
         {label}
       </Txt>

@@ -15,6 +15,7 @@ import { flatten } from '@/lib/ranking';
 import type { ProfileChanges } from '@/lib/server';
 import { MAX_FAVORITES, type User } from '@/lib/types';
 import { useAppStore } from '@/store/AppStore';
+import { useHandleTaken } from '@/store/views';
 import { Colors, Space } from '@/theme';
 import { PROFILE_COLOR_IDS, PROFILE_COLORS, profileColor } from '@/theme/profile';
 
@@ -24,7 +25,7 @@ const SHOWN = 6;
 /** Everything about how you look to other people. Nothing changes until it's saved. */
 export default function EditProfileScreen() {
   const router = useRouter();
-  const { me, meId, users, bathroom, rankingOf, scoreOf, saveProfile } = useAppStore();
+  const { me, meId, bathroom, rankingOf, scoreOf, saveProfile } = useAppStore();
   const [draft, setDraft] = useState<User>(me);
   const [photoError, setPhotoError] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -45,7 +46,7 @@ export default function EditProfileScreen() {
   }
   if (favorites.join() !== (me.favoriteIds ?? []).join()) changes.favoriteIds = favorites;
   const changed = Object.keys(changes).length > 0;
-  const problem = profileProblem(next, users, meId);
+  const problem = profileProblem(next, useHandleTaken(next.handle));
 
   const pickPhoto = async () => {
     try {

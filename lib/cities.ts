@@ -44,3 +44,7 @@ export function nearestCity(spot: LatLng): City | undefined {
   }
   return best;
 }
+
+/** Where to look from: where the phone is, or else someone's home city. */
+export const startingPoint = (location: LatLng | null, homeCity: string): LatLng =>
+  location ?? findCity(homeCity) ?? findCity(FEATURED_CITIES[0])!;

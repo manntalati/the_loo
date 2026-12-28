@@ -11,16 +11,17 @@ import { ScoreTile } from '@/components/ui/ScoreTile';
 import { Txt } from '@/components/ui/Txt';
 import { flatten } from '@/lib/ranking';
 import type { Bathroom, GuideStop } from '@/lib/types';
-import { usePlaceSearch } from '@/components/map/useMapPlaces';
+import { useBathroomsNear, usePlaceSearch } from '@/components/map/useMapPlaces';
 import { findCity } from '@/lib/cities';
 import { useAppStore } from '@/store/AppStore';
+import { useBathrooms } from '@/store/views';
 import { Colors, Font, Radius, Space } from '@/theme';
 
 /** Create or edit a guide. Your own top picks for the area are one tap away. */
 export default function EditGuideScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string; bathroomId?: string }>();
-  const { meId, guides, addMapPlaces, bathrooms, bathroom, statsFor, scoreOf, rankingOf, saveGuide, deleteGuide } = useAppStore();
+  const { meId, guides, bathrooms, bathroom, statsFor, scoreOf, rankingOf, saveGuide, deleteGuide } = useAppStore();
   const existing = guides.find((g) => g.id === params.id && g.ownerId === meId);
   const first = params.bathroomId ? bathroom(params.bathroomId) : undefined;
 
@@ -30,7 +31,10 @@ export default function EditGuideScreen() {
   const [stops, setStops] = useState<GuideStop[]>(existing?.stops ?? (first ? [{ bathroomId: first.id }] : []));
   const [query, setQuery] = useState('');
 
-  const { results } = usePlaceSearch(query, findCity(area));
+  const { results, totals, pick } = usePlaceSearch(query, findCity(area));
+  // The best places in the area to choose from, and the ones already in the guide.
+  useBathroomsNear(findCity(area) ?? null);
+  useBathrooms(stops.map((s) => s.bathroomId));
   const cities = useMemo(() => [...new Set(bathrooms.map((b) => b.city))], [bathrooms]);
   const picked = new Set(stops.map((s) => s.bathroomId));
 
@@ -151,13 +155,13 @@ export default function EditGuideScreen() {
                 <PlaceRow
                   bathroom={b}
                   onPress={() => {
-                    addMapPlaces([b]);
+                    pick(b);
                     setStops((list) => [...list, { bathroomId: b.id }]);
                     if (!area.trim()) setArea(b.city);
                   }}
                   trailing={
                     <View style={styles.add}>
-                      <ScoreTile score={scoreOf(meId, b.id) ?? statsFor(b.id).avgScore} size={38} />
+                      <ScoreTile score={scoreOf(meId, b.id) ?? statsFor(b.id, totals[b.id] && { bathroom: b, totals: totals[b.id] }).avgScore} size={38} />
                       <Txt variant="metaStrong" tone="primary">
                         Add
                       </Txt>

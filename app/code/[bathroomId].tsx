@@ -7,6 +7,7 @@ import { Field } from '@/components/ui/Field';
 import { Screen } from '@/components/ui/Layout';
 import { Txt } from '@/components/ui/Txt';
 import { useAppStore } from '@/store/AppStore';
+import { useBathrooms } from '@/store/views';
 import { Font, Space } from '@/theme';
 
 const VALID = /^[0-9A-Z*#]{2,10}$/;
@@ -16,6 +17,7 @@ export default function AddCodeScreen() {
   const { bathroomId } = useLocalSearchParams<{ bathroomId: string }>();
   const { bathroom, addCode } = useAppStore();
   const [code, setCode] = useState('');
+  useBathrooms([bathroomId]);
   const place = bathroom(bathroomId);
   const valid = VALID.test(code);
 

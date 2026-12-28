@@ -5,7 +5,6 @@ interface Content {
   ratings: Rating[];
   rankings: Record<string, Ranking>;
   follows: Record<string, string[]>;
-  likes: Record<string, string[]>;
   comments: Comment[];
   guides: Guide[];
 }
@@ -29,7 +28,6 @@ export function hideContent<T extends Content>(content: T, blockedIds: string[],
     ratings: content.ratings.filter((r) => !people.has(r.userId) && !posts.has(r.id)),
     rankings: dropKeys(content.rankings, people),
     follows: without(dropKeys(content.follows, people), people),
-    likes: without(content.likes, people),
     comments: content.comments.filter((c) => !people.has(c.userId) && !posts.has(c.id)),
     guides: content.guides.filter((g) => !people.has(g.ownerId) && !posts.has(g.id)),
   };

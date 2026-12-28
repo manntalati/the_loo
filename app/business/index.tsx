@@ -17,11 +17,11 @@ import { Colors, Radius, Space } from '@/theme';
 /** Where a gas station, restaurant or shop turns its bathroom into foot traffic. */
 export default function BusinessScreen() {
   const { claim } = useLocalSearchParams<{ claim?: string }>();
-  const { addMapPlaces, bathroom, managedIds, pendingClaimIds, claimPlace, leavePlace, hasServer } = useAppStore();
+  const { bathroom, managedIds, pendingClaimIds, claimPlace, leavePlace, hasServer } = useAppStore();
   const claimed = claim ? bathroom(claim) : undefined;
   const [query, setQuery] = useState(claimed?.venue ?? '');
 
-  const { results: hits, searching } = usePlaceSearch(query);
+  const { results: hits, totals, pick, searching } = usePlaceSearch(query);
   const managed = managedIds.flatMap((id) => bathroom(id) ?? []);
   const pending = pendingClaimIds.flatMap((id) => bathroom(id) ?? []);
   const results = (hits ?? [])
@@ -78,8 +78,9 @@ export default function BusinessScreen() {
               {i > 0 ? <Divider /> : null}
               <PlaceRow
                 bathroom={b}
+                totals={totals[b.id]}
                 onPress={() => {
-                  addMapPlaces([b]);
+                  pick(b);
                   void claimPlace(b.id);
                   setQuery('');
                 }}

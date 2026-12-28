@@ -8,6 +8,7 @@ import { TileCover } from '@/components/ui/TileCover';
 import { Txt } from '@/components/ui/Txt';
 import { plural } from '@/lib/format';
 import { useAppStore } from '@/store/AppStore';
+import { useBathrooms } from '@/store/views';
 import { Colors, Space } from '@/theme';
 
 /** Tick which of your guides a bathroom belongs in. */
@@ -15,6 +16,7 @@ export default function AddToGuideScreen() {
   const router = useRouter();
   const { bathroomId } = useLocalSearchParams<{ bathroomId: string }>();
   const { meId, guides, bathroom, toggleGuideStop } = useAppStore();
+  useBathrooms([bathroomId]);
   const mine = guides.filter((g) => g.ownerId === meId);
 
   return (

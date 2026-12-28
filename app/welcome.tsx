@@ -12,6 +12,7 @@ import { Txt } from '@/components/ui/Txt';
 import type { IoniconName } from '@/constants/tags';
 import { goHome } from '@/lib/navigation';
 import { useAppStore } from '@/store/AppStore';
+import { useHandleTaken } from '@/store/views';
 import { Colors, Space } from '@/theme';
 
 /** First launch. Skippable: nobody should have to sign up while they are holding it. */
@@ -53,9 +54,9 @@ export default function WelcomeScreen() {
 /** Without a server there is nothing to sign in to, so this only asks who you are. */
 function DemoWelcome({ skip }: { skip: ReactNode }) {
   const router = useRouter();
-  const { meId, users, saveProfile } = useAppStore();
+  const { saveProfile } = useAppStore();
   const [fields, setFields] = useState({ name: '', handle: '', city: '' });
-  const problem = profileProblem(fields, users, meId);
+  const problem = profileProblem(fields, useHandleTaken(fields.handle));
   const started = fields.name || fields.handle || fields.city;
 
   return (

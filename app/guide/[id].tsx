@@ -7,24 +7,26 @@ import { PlaceRow } from '@/components/place/PlaceRow';
 import { ReportButton } from '@/components/people/ReportButton';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Divider, EmptyState, Screen } from '@/components/ui/Layout';
+import { Nothing } from '@/components/ui/Loading';
 import { TileCover } from '@/components/ui/TileCover';
 import { Txt } from '@/components/ui/Txt';
 import { plural } from '@/lib/format';
 import { useAppStore } from '@/store/AppStore';
+import { useGuide } from '@/store/views';
 import { Colors, Radius, Space } from '@/theme';
 
 export default function GuideScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const { meId, guides, savedGuideIds, user, bathroom, statsFor, scoreOf, toggleSavedGuide } = useAppStore();
+  const { meId, savedGuideIds, user, bathroom, statsFor, scoreOf, toggleSavedGuide } = useAppStore();
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const guide = guides.find((g) => g.id === id);
+  const { guide, ...view } = useGuide(id);
 
   if (!guide) {
     return (
       <Screen>
-        <EmptyState title="This guide is gone" body="Its author may have deleted it." />
+        <Nothing view={view} empty={<EmptyState title="This guide is gone" body="Its author may have deleted it." />} />
       </Screen>
     );
   }
@@ -66,7 +68,7 @@ export default function GuideScreen() {
         <View style={styles.head}>
           <Txt variant="display">{guide.title}</Txt>
           <Txt tone="soft">
-            {guide.area} · {plural(stops.length, 'stop')} · by{' '}
+            {guide.area} · {plural(guide.stops.length, 'stop')} · by{' '}
             <Txt variant="strong" tone="primary" onPress={() => router.push(mine ? '/you' : `/user/${guide.ownerId}`)}>
               {mine ? 'you' : owner?.name}
             </Txt>
@@ -95,7 +97,7 @@ export default function GuideScreen() {
             />
           </View>
         ) : (
-          <EmptyState title="No stops yet" body="Edit this guide to add some bathrooms." />
+          <Nothing view={view} empty={<EmptyState title="No stops yet" body="Edit this guide to add some bathrooms." />} />
         )}
         <View style={styles.bleed}>
           {stops.map((stop, i) => (

@@ -52,6 +52,20 @@ test('pins on top of each other are thinned out, but never a ranked one', () => 
   assert.deepEqual(pins.map((p) => p.bathroom.id), ['ranked', 'away']);
 });
 
+test('where everything is ranked, the pins spread out as they get further away', () => {
+  // A 3 km square with a ranked place every 50 meters.
+  const all = Array.from({ length: 3600 }, (_, i) => {
+    const [up, across] = [Math.floor(i / 60) - 30, (i % 60) - 30];
+    const spot = place(`p${i}`, `p${i}`, 48.85 + up * 0.00045, 2.33 + across * 0.00068);
+    return { bathroom: spot, stats: { avgScore: 8 }, distanceM: Math.hypot(up, across) * 50 };
+  });
+  const pins = spreadPins(all, 100);
+  const within = (m: number) => pins.filter((p) => p.distanceM <= m).length;
+  assert.ok(pins.length > 60 && pins.length <= 100, `${pins.length} pins`);
+  assert.ok(within(300) > 15, `${within(300)} close by`);
+  assert.ok(Math.max(...pins.map((p) => p.distanceM)) > 900, 'reaches well past the nearest hundred');
+});
+
 test('the app, the database and the import agree on the kinds of place', () => {
   const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url).href), 'utf8');
   const quoted = (text: string) => [...text.matchAll(/'([a-z]+)'/g)].map((m) => m[1]).sort();

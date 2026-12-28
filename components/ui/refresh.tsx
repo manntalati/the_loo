@@ -1,19 +1,8 @@
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { RefreshControl } from 'react-native';
 
 import { useAppStore } from '@/store/AppStore';
 import { Colors } from '@/theme';
-
-/** Checks for anything new from friends each time a screen opens. */
-export function useReloadOnFocus() {
-  const { reloadQuietly } = useAppStore();
-  useFocusEffect(
-    useCallback(() => {
-      reloadQuietly();
-    }, [reloadQuietly]),
-  );
-}
 
 /** Pass the result to a list's refreshControl. Nothing to pull in the demo. */
 export function usePullToRefresh() {

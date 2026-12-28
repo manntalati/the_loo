@@ -19,18 +19,20 @@ import {
   seedComments,
   seedFollows,
   seedGuides,
-  seedLikes,
   seedPromotions,
   seedRankings,
   seedRatings,
+  seedReactions,
   seedUsers,
 } from '@/data/mock';
 import { bestCode } from '@/lib/codes';
-import { emptyRanking, insertAt, removeFrom, scoresOf, tasteMatch } from '@/lib/ranking';
+import { absorb, forStorage, type Found } from '@/lib/cache';
+import { emptyRanking, flatten, insertAt, removeFrom, scoresOf } from '@/lib/ranking';
 import * as server from '@/lib/server';
-import type { ProfileChanges, ServerState } from '@/lib/server';
+import type { Page, ProfileChanges, ServerState } from '@/lib/server';
 import { isMapPlace } from '@/lib/restrooms';
 import { mergePlaces } from '@/lib/places';
+import { totalsFrom, withMine, type Score } from '@/lib/totals';
 import { hideContent } from '@/lib/visibility';
 import { supabase } from '@/lib/supabase';
 import type {
@@ -39,79 +41,64 @@ import type {
   DoorCode,
   Guide,
   GuideStop,
+  PersonFacts,
   Promotion,
   Rating,
+  Reactions,
   ReportReason,
   ReportTarget,
+  Totals,
   User,
 } from '@/lib/types';
 
-// The app's one source of truth. With a server configured (lib/supabase.ts), it
-// loads from there and every action shows its result at once, then saves it.
-// Without one, the app runs on demo data kept on the phone.
+// The app's one source of truth. With a server configured (lib/supabase.ts), it starts
+// with what's mine, each screen adds what it shows (see views.ts), and every action
+// shows its result at once, then saves it. Without one, the app runs on demo data kept
+// on the phone.
 
-const STORAGE_KEY = supabase ? 'the-loo/server/v1' : 'the-loo/demo/v2';
+const STORAGE_KEY = supabase ? 'the-loo/server/v2' : 'the-loo/demo/v2';
+/** Held a copy of everyone's rankings. Cleared so it doesn't sit there taking up space. */
+const OLD_KEYS = ['the-loo/server/v1', 'the-loo/server/v1/map'];
 const MAP_KEY = `${STORAGE_KEY}/map`;
 
 interface AppState extends ServerState {
   /** Whose phone this is, or '' when signed out. */
   meId: string;
-  /** Places the maps know near where I've looked. Kept only on this phone. */
-  mapPlaces: Bathroom[];
   /** Got past the welcome screen, by signing in or skipping. */
   onboarded: boolean;
 }
 
 const demoState = (): AppState => ({
+  ...server.emptyServerState(),
   meId: ME,
-  mapPlaces: [],
   onboarded: false,
   users: seedUsers(),
   bathrooms: seedBathrooms(),
   ratings: seedRatings(),
   rankings: seedRankings(),
   follows: seedFollows(),
-  likes: seedLikes(),
+  reactions: seedReactions(),
   comments: seedComments(),
   wantToGo: ['b-juniper'],
   guides: seedGuides(),
   savedGuideIds: ['g-loop'],
   codes: seedCodes(),
-  plusSince: null,
-  managedIds: [],
-  pendingClaimIds: [],
   promotions: seedPromotions(),
-  removedPlaceIds: [],
-  blocked: [],
-  reportedIds: [],
-  isModerator: false,
 });
-const guestState = (): AppState => ({ meId: '', mapPlaces: [], onboarded: false, ...server.emptyServerState() });
+const guestState = (): AppState => ({ meId: '', onboarded: false, ...server.emptyServerState() });
 const initialState = supabase ? guestState : demoState;
 
 const NOBODY: User = { id: '', name: '', handle: '', city: '' };
 
-export interface BathroomStats {
-  /** Average of everyone's scores. null when nobody has ranked it. */
-  avgScore: number | null;
-  ratingCount: number;
+export interface BathroomStats extends Score {
   /** Average across people I follow. */
   friendScore: number | null;
   /** People I follow who ranked it, highest score first. */
   friends: { user: User; score: number }[];
   myScore: number | null;
-  /** Amenity ids tagged by at least half of raters, most-tagged first. */
-  amenities: string[];
 }
 
-const NO_STATS: BathroomStats = {
-  avgScore: null,
-  ratingCount: 0,
-  friendScore: null,
-  friends: [],
-  myScore: null,
-  amenities: [],
-};
+const NO_REACTIONS: Reactions = { likes: 0, liked: false, comments: 0 };
 
 export type NewBathroom = Omit<Bathroom, 'id' | 'createdBy' | 'createdAt'>;
 export type NewRating = Omit<Rating, 'id' | 'userId' | 'createdAt'>;
@@ -125,6 +112,7 @@ const newId = () => Crypto.randomUUID();
 const now = () => new Date().toISOString();
 const toggle = (list: string[], id: string) =>
   list.includes(id) ? list.filter((x) => x !== id) : [id, ...list];
+const pair = (userId: string, bathroomId: string) => `${userId}/${bathroomId}`;
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
 const PROBLEMS: Record<string, string> = {
@@ -146,43 +134,61 @@ function useSyncedState() {
 
   // Always the latest state, so an action can read it without waiting for a render.
   const latest = useRef(state);
-  // Counts changes, so a slow load never overwrites something newer.
-  const version = useRef(0);
+  // Counts my changes, so a slow load never overwrites something newer.
+  const edits = useRef(0);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const pending = useRef(0);
   const outOfDate = useRef(false);
   /** What was on screen before the changes now being saved. */
   const lastSaved = useRef(state);
+  /** When something of mine last reached the server, which may change what screens show. */
+  const savedAt = useRef(0);
+  /** Reloads whatever is on screen. See useView. */
+  const views = useRef(new Set<() => Promise<boolean>>());
 
   const replace = useCallback((next: AppState) => {
-    version.current += 1;
     latest.current = next;
     setState(next);
   }, []);
 
+  /**
+   * Loads something and adds it to the state. Waits for changes being saved, and goes
+   * again if I change something meanwhile, so an answer from before never undoes it.
+   * Resolves to null if someone else is signed in by then.
+   */
+  const load = useCallback(
+    async <T,>(get: () => Promise<T>, add: (s: AppState, got: T) => AppState): Promise<T | null> => {
+      const { meId } = latest.current;
+      for (;;) {
+        while (pending.current > 0) await queue.current;
+        const startedAt = edits.current;
+        const got = await get();
+        if (latest.current.meId !== meId) return null;
+        if (edits.current !== startedAt) continue;
+        replace(add(latest.current, got));
+        return got;
+      }
+    },
+    [replace],
+  );
+
+  /** Loads what's mine again, and whatever is on screen. Resolves to whether it all worked. */
   const refresh = useCallback(async (): Promise<boolean> => {
     if (!supabase) return true;
-    if (pending.current > 0) {
-      outOfDate.current = true;
-      return true;
-    }
-    const { meId } = latest.current;
-    const startedAt = version.current;
-    try {
-      const next = await server.load(meId || null);
-      if (latest.current.meId !== meId) return true;
-      if (version.current !== startedAt) {
-        // Something changed while this loaded. Once that has saved, go again.
+    outOfDate.current = false;
+    const meId = latest.current.meId || null;
+    const home = load(
+      () => server.loadHome(meId),
+      (s, got) => server.openHome(s, got, meId),
+    ).then(
+      () => true,
+      () => {
         outOfDate.current = true;
-        return pending.current > 0 ? true : refresh();
-      }
-      outOfDate.current = false;
-      replace({ ...latest.current, ...next });
-      return true;
-    } catch {
-      return false;
-    }
-  }, [replace]);
+        return false;
+      },
+    );
+    return (await Promise.all([home, ...[...views.current].map((reload) => reload())])).every(Boolean);
+  }, [load]);
 
   /**
    * Shows a change now and saves it after any earlier ones. If saving fails, the
@@ -195,6 +201,7 @@ function useSyncedState() {
       { reload = false }: { reload?: boolean } = {},
     ): Promise<boolean> => {
       if (pending.current === 0) lastSaved.current = latest.current;
+      edits.current += 1;
       replace({ ...latest.current, ...change(latest.current) });
       if (!supabase) return Promise.resolve(true);
 
@@ -202,6 +209,7 @@ function useSyncedState() {
       const task = queue.current.then(save).then(
         () => {
           if (reload) outOfDate.current = true;
+          savedAt.current = Date.now();
           return true;
         },
         (error: unknown) => {
@@ -225,10 +233,9 @@ function useSyncedState() {
   /** Clears everything about the last person off this phone. */
   const leave = useCallback(() => {
     if (!latest.current.meId) return;
-    const { bathrooms, promotions } = latest.current;
     // Right away rather than when things settle: it shows where they've been looking.
     AsyncStorage.removeItem(MAP_KEY).catch(() => {});
-    replace({ ...guestState(), bathrooms, promotions });
+    replace(guestState());
     void refresh();
   }, [refresh, replace]);
 
@@ -238,8 +245,9 @@ function useSyncedState() {
     const { data } = await supabase.auth.getSession();
     const id = data.session?.user.id;
     if (!id) throw new Error('Not signed in');
-    const next = await server.load(id);
-    replace({ ...latest.current, ...next, meId: id, onboarded: true });
+    const home = await server.loadHome(id);
+    // The totals a guest sees count everyone. A member's leave them out, so start over.
+    replace({ ...server.openHome({ ...guestState(), mapPlaces: latest.current.mapPlaces }, home, id), meId: id, onboarded: true });
   }, [replace]);
 
   const start = useCallback(async () => {
@@ -258,19 +266,20 @@ function useSyncedState() {
       if (saved) replace(saved);
       return setReady(true);
     }
+    for (const key of OLD_KEYS) AsyncStorage.removeItem(key).catch(() => {});
 
     const { data, error } = await supabase.auth.getSession();
     // Offline with an old session: we can't check it, so trust what's saved here.
     const meId = data.session?.user.id ?? (error && saved ? saved.meId : '');
-    if (saved?.meId === meId && saved.bathrooms.length) {
+    if (saved?.meId === meId) {
       replace(saved);
       setReady(true);
       void refresh();
       return;
     }
     try {
-      const next = await server.load(meId || null);
-      replace({ ...guestState(), ...next, meId, onboarded: meId !== '' || !!saved?.onboarded });
+      const home = await server.loadHome(meId || null);
+      replace({ ...server.openHome(guestState(), home, meId), meId, onboarded: meId !== '' || !!saved?.onboarded });
       setReady(true);
     } catch {
       setStartFailed(true);
@@ -304,7 +313,10 @@ function useSyncedState() {
     const before = written.current;
     written.current = state;
     const changed = (Object.keys(state) as (keyof AppState)[]).some((k) => k !== 'mapPlaces' && state[k] !== before?.[k]);
-    if (changed) AsyncStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, mapPlaces: undefined })).catch(() => {});
+    if (!changed) return;
+    // The demo has nowhere else to keep things.
+    const kept = supabase ? forStorage(state) : state;
+    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify({ ...kept, mapPlaces: undefined })).catch(() => {});
   }, [state, ready]);
   const { mapPlaces } = state;
   useEffect(() => {
@@ -328,6 +340,16 @@ function useSyncedState() {
       retryStart: start,
       dismissNotice: () => setNotice(null),
       reloadQuietly: () => void refresh(),
+      /** For screens: adds a page to the store. See useView. */
+      loadPage: (get: () => Promise<Page>) => load(get, (s, page) => absorb(s, page.found)),
+      /** Adds something a screen already has. */
+      take: (found: Found) => replace(absorb(latest.current, found)),
+      savedSince: (time: number) => savedAt.current > time,
+      /** Has this called whenever everything on screen is reloaded. Returns how to stop. */
+      onRefresh: (reload: () => Promise<boolean>) => {
+        views.current.add(reload);
+        return () => void views.current.delete(reload);
+      },
       /** For pull to refresh: says so when it can't. */
       refresh: async () => {
         if (!(await refresh())) setNotice("Couldn't reach The Loo. Check your connection.");
@@ -367,7 +389,7 @@ function useSyncedState() {
         return null;
       },
     }),
-    [start, refresh, enter, leave, replace],
+    [start, refresh, load, enter, leave, replace],
   );
 
   return { state, latest, commit, replace, sync, ready, startFailed, notice };
@@ -399,42 +421,15 @@ function useStoreValue() {
     [state.rankings],
   );
   const following = useMemo(() => new Set(state.follows[meId] ?? []), [state.follows, meId]);
+  const guidesById = useMemo(() => new Map(state.guides.map((g) => [g.id, g])), [state.guides]);
+  const ratingsById = useMemo(() => new Map(state.ratings.map((r) => [r.id, r])), [state.ratings]);
+  const ratingsByPair = useMemo(() => new Map(state.ratings.map((r) => [pair(r.userId, r.bathroomId), r])), [state.ratings]);
 
-  const statsById = useMemo(() => {
-    const byBathroom = new Map<string, Rating[]>();
-    for (const r of state.ratings) {
-      const list = byBathroom.get(r.bathroomId);
-      if (list) list.push(r);
-      else byBathroom.set(r.bathroomId, [r]);
-    }
-    const stats = new Map<string, BathroomStats>();
-    for (const [bathroomId, ratings] of byBathroom) {
-      const scored = ratings.flatMap((r) => {
-        const score = scoresByUser.get(r.userId)?.get(bathroomId);
-        return score == null ? [] : [{ userId: r.userId, score }];
-      });
-      const friends = scored
-        .flatMap(({ userId, score }) => {
-          const user = following.has(userId) && usersById.get(userId);
-          return user ? [{ user, score }] : [];
-        })
-        .sort((a, b) => b.score - a.score);
-      const counts = new Map<string, number>();
-      for (const r of ratings) for (const a of r.amenities) counts.set(a, (counts.get(a) ?? 0) + 1);
-      stats.set(bathroomId, {
-        avgScore: mean(scored.map((s) => s.score)),
-        ratingCount: scored.length,
-        friendScore: mean(friends.map((s) => s.score)),
-        friends,
-        myScore: scoresByUser.get(meId)?.get(bathroomId) ?? null,
-        amenities: [...counts.entries()]
-          .filter(([, count]) => count * 2 >= ratings.length)
-          .sort((a, b) => b[1] - a[1])
-          .map(([id]) => id),
-      });
-    }
-    return stats;
-  }, [state.ratings, scoresByUser, usersById, following, meId]);
+  const totals = useMemo(
+    (): Record<string, Totals> =>
+      supabase ? state.totals : totalsFrom(state.ratings, (who, where) => scoresByUser.get(who)?.get(where) ?? null, meId),
+    [state.totals, state.ratings, scoresByUser, meId],
+  );
 
   const activePromotions = useMemo(() => {
     const today = now();
@@ -446,26 +441,70 @@ function useStoreValue() {
   }, [state.promotions]);
 
   const lookups = useMemo(() => {
-    const statsFor = (id: string): BathroomStats => {
-      const stats = statsById.get(id) ?? NO_STATS;
-      const known = bathroomsById.get(id)?.amenities;
-      return known?.length ? { ...stats, amenities: [...new Set([...stats.amenities, ...known])] } : stats;
+    const statsById = new Map<string, BathroomStats>();
+    const workOut = (id: string, others: Totals | undefined, known: string[] | undefined): BathroomStats => {
+      const myScore = scoresByUser.get(meId)?.get(id) ?? null;
+      const mine = myScore == null ? null : { score: myScore, amenities: ratingsByPair.get(pair(meId, id))?.amenities ?? [] };
+      const friends = (others?.friends ?? [])
+        .flatMap(({ id: who, score }) => {
+          const user = following.has(who) && usersById.get(who);
+          return user ? [{ user, score }] : [];
+        })
+        .sort((a, b) => b.score - a.score);
+      const score = withMine(others, mine);
+      return {
+        ...score,
+        // What the map says it has counts too, whoever has or hasn't ticked it.
+        amenities: known?.length ? [...new Set([...score.amenities, ...known])] : score.amenities,
+        friendScore: mean(friends.map((f) => f.score)),
+        friends,
+        myScore,
+      };
+    };
+    /** A search result can bring its own totals, since it isn't in the store yet. */
+    const statsFor = (id: string, found?: { bathroom: Bathroom; totals: Totals }): BathroomStats => {
+      if (found && !totals[id]) return workOut(id, found.totals, found.bathroom.amenities);
+      let stats = statsById.get(id);
+      if (!stats) statsById.set(id, (stats = workOut(id, totals[id], bathroomsById.get(id)?.amenities)));
+      return stats;
+    };
+    const scoreOf = (userId: string, bathroomId: string): number | null =>
+      scoresByUser.get(userId)?.get(bathroomId) ?? ratingsByPair.get(pair(userId, bathroomId))?.score ?? null;
+    /** The demo knows everyone, so it can count for itself. */
+    const countFacts = (id: string): PersonFacts => {
+      const theirs = flatten(state.rankings[id] ?? emptyRanking());
+      const followers = Object.keys(state.follows).filter((who) => state.follows[who].includes(id));
+      return {
+        ranked: theirs.length,
+        cities: new Set(theirs.map((place) => bathroomsById.get(place)?.city)).size,
+        followers: followers.length,
+        following: (state.follows[id] ?? []).length,
+        mutual: followers.filter((who) => following.has(who)).length,
+        followsMe: (state.follows[id] ?? []).includes(meId),
+      };
     };
     const codeFor = (id: string): DoorCode | null =>
       bathroomsById.get(id)?.codeOptOut ? null : bestCode(state.codes, id);
     return {
       user: (id: string) => usersById.get(id),
       bathroom: (id: string) => bathroomsById.get(id),
+      guide: (id: string) => guidesById.get(id),
+      rating: (id: string) => ratingsById.get(id),
       statsFor,
-      scoreOf: (userId: string, bathroomId: string) =>
-        scoresByUser.get(userId)?.get(bathroomId) ?? null,
+      scoreOf,
+      /** With a server, only mine is known in full. */
       rankingOf: (userId: string) => state.rankings[userId] ?? emptyRanking(),
-      ratingsFor: (bathroomId: string) =>
-        state.ratings
-          .filter((r) => r.bathroomId === bathroomId)
-          .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-      ratingBy: (userId: string, bathroomId: string) =>
-        state.ratings.find((r) => r.userId === userId && r.bathroomId === bathroomId),
+      ratingBy: (userId: string, bathroomId: string) => ratingsByPair.get(pair(userId, bathroomId)),
+      reactionsTo: (ratingId: string) => state.reactions[ratingId] ?? NO_REACTIONS,
+      /** The numbers beside a person. Any we haven't loaded are missing. */
+      factsFor: (userId: string): Partial<PersonFacts> => {
+        if (!supabase) return countFacts(userId);
+        const known = state.facts[userId] ?? {};
+        if (userId !== meId) return known;
+        // Mine change as I go, so count them here.
+        const { ranked, cities, following: count } = countFacts(meId);
+        return { ...known, ranked, cities, following: count };
+      },
       /**
        * Whether I can delete a place: 'used' when I added it but other people have ranked it
        * since. Being first to rank a place from the map doesn't make it mine. The server checks.
@@ -473,14 +512,9 @@ function useStoreValue() {
       canDelete: ({ id, createdBy, unconfirmed }: Bathroom): 'yes' | 'used' | 'no' => {
         if (state.isModerator) return 'yes';
         if (!meId || createdBy !== meId || unconfirmed || isMapPlace(id)) return 'no';
-        return state.ratings.some((r) => r.bathroomId === id && r.userId !== meId) ? 'used' : 'yes';
+        return totals[id]?.count ? 'used' : 'yes';
       },
       isFollowing: (userId: string) => following.has(userId),
-      followersOf: (userId: string) =>
-        Object.keys(state.follows).filter((id) => state.follows[id].includes(userId)),
-      followingOf: (userId: string) => state.follows[userId] ?? [],
-      tasteMatchWith: (userId: string) =>
-        tasteMatch(scoresByUser.get(meId) ?? new Map(), scoresByUser.get(userId) ?? new Map()),
       promotionFor: (bathroomId: string) => activePromotions.get(bathroomId),
       codeFor,
       /** Plus members see every code. So do the person who added it and the venue. */
@@ -488,7 +522,7 @@ function useStoreValue() {
         code.code != null &&
         (state.plusSince != null || code.mine || state.managedIds.includes(code.bathroomId)),
     };
-  }, [state, statsById, usersById, bathroomsById, scoresByUser, following, activePromotions, meId]);
+  }, [state, totals, usersById, bathroomsById, guidesById, ratingsById, ratingsByPair, scoresByUser, following, activePromotions, meId]);
 
   // --- Actions ---
 
@@ -567,7 +601,7 @@ function useStoreValue() {
             promotions: others(s.promotions),
             wantToGo: s.wantToGo.filter((x) => x !== id),
           }),
-          () => server.deleteBathroom(id, gone.flatMap((r) => r.photoUri ?? [])),
+          () => server.deleteBathroom(id),
         );
       },
 
@@ -612,22 +646,37 @@ function useStoreValue() {
         const userId = me();
         const on = !latest.current.follows[userId]?.includes(them);
         return commit(
-          (s) => ({ follows: { ...s.follows, [userId]: toggle(s.follows[userId] ?? [], them) } }),
+          (s) => {
+            const { followers } = s.facts[them] ?? {};
+            return {
+              follows: { ...s.follows, [userId]: toggle(s.follows[userId] ?? [], them) },
+              facts: followers == null ? s.facts : { ...s.facts, [them]: { ...s.facts[them], followers: followers + (on ? 1 : -1) } },
+            };
+          },
           () => server.setFollow(userId, them, on),
         );
       },
       toggleLike: (ratingId: string) => {
         const userId = me();
-        const on = !latest.current.likes[ratingId]?.includes(userId);
+        const on = !latest.current.reactions[ratingId]?.liked;
         return commit(
-          (s) => ({ likes: { ...s.likes, [ratingId]: toggle(s.likes[ratingId] ?? [], userId) } }),
+          (s) => {
+            const before = s.reactions[ratingId] ?? NO_REACTIONS;
+            return { reactions: { ...s.reactions, [ratingId]: { ...before, liked: on, likes: before.likes + (on ? 1 : -1) } } };
+          },
           () => server.setLike(userId, ratingId, on),
         );
       },
       addComment: (ratingId: string, text: string) => {
         const comment = { id: newId(), ratingId, userId: me(), text, createdAt: now() };
         return commit(
-          (s) => ({ comments: [...s.comments, comment] }),
+          (s) => {
+            const before = s.reactions[ratingId] ?? NO_REACTIONS;
+            return {
+              comments: [...s.comments, comment],
+              reactions: { ...s.reactions, [ratingId]: { ...before, comments: before.comments + 1 } },
+            };
+          },
           () => server.addComment(comment),
         );
       },
@@ -688,6 +737,7 @@ function useStoreValue() {
             },
           }),
           () => server.setBlocked(them.id, true),
+          { reload: true },
         );
       },
       unblock: (id: string) =>

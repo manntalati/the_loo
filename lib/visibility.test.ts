@@ -10,7 +10,6 @@ const content = {
   ratings: [rating('r-pal', 'pal'), rating('r-pest', 'pest')],
   rankings: { pal: ranking, pest: ranking },
   follows: { me: ['pal', 'pest'], pest: ['me'] },
-  likes: { 'r-pal': ['pest', 'me'] },
   comments: [
     { id: 'c1', ratingId: 'r-pal', userId: 'pest', text: '', createdAt: '' },
     { id: 'c2', ratingId: 'r-pal', userId: 'pal', text: '', createdAt: '' },

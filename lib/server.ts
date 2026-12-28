@@ -1,4 +1,5 @@
 import { PLACE_TYPE_IDS } from '@/constants/places';
+import { absorb, type Cache, type Found } from '@/lib/cache';
 import type { LatLng } from '@/lib/geo';
 import { emptyRanking } from '@/lib/ranking';
 import { supabase } from '@/lib/supabase';
@@ -20,23 +21,17 @@ import type {
 
 // Every call the app makes to the database. The store decides when to call these.
 
-/** The part of the app's state that comes from the server. */
-export interface ServerState {
-  users: User[];
-  bathrooms: Bathroom[];
-  ratings: Rating[];
+/** The part of the app's state that comes from the server. The cache fills up screen by screen. */
+export interface ServerState extends Cache {
+  /** Only mine, with a server. Other people's visits carry their score. */
   rankings: Record<string, Ranking>;
+  /** Who I follow. The demo also knows who everyone else does. */
   follows: Record<string, string[]>;
-  likes: Record<string, string[]>;
-  comments: Comment[];
   wantToGo: string[];
-  guides: Guide[];
   savedGuideIds: string[];
-  codes: DoorCode[];
   plusSince: string | null;
   managedIds: string[];
   pendingClaimIds: string[];
-  promotions: Promotion[];
   /** Map places a moderator took down. */
   removedPlaceIds: string[];
   /** People I've blocked. The server leaves them out of everything else. */
@@ -47,26 +42,35 @@ export interface ServerState {
   isModerator: boolean;
 }
 
-export const emptyServerState = (): ServerState => ({
-  users: [],
-  bathrooms: [],
-  ratings: [],
+export type Mine = Omit<ServerState, keyof Cache>;
+
+const nothingOfMine = (): Mine => ({
   rankings: {},
   follows: {},
-  likes: {},
-  comments: [],
   wantToGo: [],
-  guides: [],
   savedGuideIds: [],
-  codes: [],
   plusSince: null,
   managedIds: [],
   pendingClaimIds: [],
-  promotions: [],
   removedPlaceIds: [],
   blocked: [],
   reportedIds: [],
   isModerator: false,
+});
+
+export const emptyServerState = (): ServerState => ({
+  users: [],
+  facts: {},
+  bathrooms: [],
+  totals: {},
+  promotions: [],
+  mapPlaces: [],
+  ratings: [],
+  reactions: {},
+  comments: [],
+  guides: [],
+  codes: [],
+  ...nothingOfMine(),
 });
 
 const db = () => {
@@ -85,35 +89,10 @@ async function must<T = Row[]>(result: Result): Promise<T> {
   return data as T;
 }
 
-const PAGE = 1000;
-
-/** The API returns at most 1,000 rows at a time and doesn't say when it cut some off. */
-async function everyRow(page: (from: number, to: number) => Result): Promise<Row[]> {
-  const rows: Row[] = [];
-  for (;;) {
-    const next = await must(page(rows.length, rows.length + PAGE - 1));
-    rows.push(...next);
-    if (next.length < PAGE) return rows;
-  }
-}
-
-const table = (name: string, ...order: string[]) =>
-  everyRow((from, to) =>
-    order.reduce((q, column) => q.order(column), db().from(name).select('*')).range(from, to),
-  );
-
-function group(rows: Row[], key: string, value: string): Record<string, string[]> {
-  const out: Record<string, string[]> = {};
-  for (const row of rows) (out[row[key]] ??= []).push(row[value]);
-  return out;
-}
-
-function rankingsFrom(rows: { user: string; bathroomId: string; bucket: Bucket; position: number }[]) {
-  const out: Record<string, Ranking> = {};
-  for (const row of [...rows].sort((a, b) => a.position - b.position)) {
-    (out[row.user] ??= emptyRanking())[row.bucket].push(row.bathroomId);
-  }
-  return out;
+function rankingFrom(visits: Row[]): Ranking {
+  const ranking = emptyRanking();
+  for (const v of [...visits].sort((a, b) => a.position - b.position)) ranking[v.bucket as Bucket].push(v.bathroom_id);
+  return ranking;
 }
 
 /** An older app may meet kinds of place that were added after it. */
@@ -155,11 +134,6 @@ const toPlace = (r: Row): Bathroom => ({
 /** Restaurants, gas stations and so on around a point, in the cities we have a list for. */
 export const placesNear = async ({ lat, lng }: LatLng, kinds?: PlaceType[]) =>
   (await must(db().rpc('places_near', { p_lat: lat, p_lng: lng, p_kinds: kinds ?? null }))).map(toPlace);
-/** One listed place, for links to somewhere this phone hasn't loaded. null if there's no such place. */
-export const placeById = async (id: string): Promise<Bathroom | null> => {
-  const [row] = await must(db().from('places').select('*').eq('id', id).limit(1));
-  return row ? toPlace(row) : null;
-};
 export const searchPlaces = async (query: string, { lat, lng }: LatLng) =>
   (await must(db().rpc('search_places', { p_query: query, p_lat: lat, p_lng: lng }))).map(toPlace);
 
@@ -193,114 +167,170 @@ function photoPath(uri: string): string | null {
   return uri.startsWith(base) ? decodeURIComponent(uri.slice(base.length)).replace(/^\/+/, '') : null;
 }
 
-const publicRows = () =>
-  Promise.all([
-    table('bathrooms', 'id'),
-    table('promotions', 'id'),
-    everyRow((from, to) => db().rpc('list_codes').range(from, to)),
-    table('removed_places', 'id'),
-  ]);
+const toUser = (p: Row): User => ({
+  id: p.id,
+  name: p.name,
+  handle: p.handle,
+  city: p.city,
+  bio: p.bio,
+  avatarUri: p.avatar_path ? photoUrl(p.avatar_path) : undefined,
+  color: p.color,
+  favoriteIds: p.favorite_ids,
+});
 
-/** What a signed-out visitor sees: the map, scores, and nobody's name. */
-async function loadGuest(): Promise<ServerState> {
-  const [[bathrooms, promotions, codes, removed], ratings] = await Promise.all([
-    publicRows(),
-    everyRow((from, to) => db().rpc('guest_ratings').range(from, to)),
-  ]);
+const toRating = (r: Row): Rating => ({
+  id: r.id,
+  userId: r.user_id,
+  bathroomId: r.bathroom_id,
+  amenities: r.amenities,
+  conditions: r.conditions,
+  caption: r.caption,
+  photoUri: r.photo_path ? photoUrl(r.photo_path) : undefined,
+  withUserIds: r.with_user_ids.length ? r.with_user_ids : undefined,
+  createdAt: r.created_at,
+  score: r.score,
+});
+
+const toGuide = (g: Row): Guide => ({
+  id: g.id,
+  ownerId: g.owner_id,
+  title: g.title,
+  area: g.area,
+  description: g.description,
+  stops: g.stops,
+  createdAt: g.created_at,
+});
+
+// Loading --------------------------------------------------------------------
+//
+// Each screen makes one call. They all answer in the same shape, so there's one place
+// that turns an answer into things the store can keep.
+
+/** Where a page left off. Only the server knows what's in it. */
+export type Cursor = Row;
+
+export interface Page {
+  /** What the screen lists, in order. */
+  ids: string[];
+  next: Cursor | null;
+  guideIds: string[];
+  /** Cities or areas to filter by. */
+  areas: string[];
+  match: number | null;
+  total: number;
+  found: Found;
+}
+
+function toFound(row: Row, within?: Found['within']): Found {
+  const visits: Row[] = row.visits ?? [];
+  const cards: Row[] = row.bathrooms ?? [];
+  const people: Row[] = row.people ?? [];
+  const facts: Found['facts'] = { ...row.facts };
+  for (const p of people) facts[p.id] = { ...facts[p.id], followsMe: p.follows_me };
   return {
-    ...emptyServerState(),
-    bathrooms: bathrooms.map(toBathroom),
-    promotions: promotions.map(toPromotion),
-    removedPlaceIds: removed.map((r) => r.id),
-    codes: codes.map(toCode),
-    ratings: ratings.map((r, i) => ({
-      id: `guest-${i}`,
-      userId: `rater-${r.rater}`,
-      bathroomId: r.bathroom_id,
-      amenities: r.amenities,
-      conditions: [],
-      createdAt: '',
-    })),
-    rankings: rankingsFrom(
-      ratings.map((r) => ({ user: `rater-${r.rater}`, bathroomId: r.bathroom_id, bucket: r.bucket, position: r.position })),
-    ),
+    users: people.map(toUser),
+    facts,
+    bathrooms: cards.map(toBathroom),
+    totals: Object.fromEntries(cards.map((b) => [b.id, { count: b.raters, sum: b.score_sum, tags: b.tags, friends: b.friends ?? [] }])),
+    promotions: cards.flatMap((b) => (b.promotion ? [toPromotion(b.promotion)] : [])),
+    mapPlaces: (row.places ?? []).map(toPlace),
+    ratings: visits.map(toRating),
+    reactions: Object.fromEntries(visits.map((v) => [v.id, { likes: v.likes, liked: v.liked, comments: v.comments }])),
+    comments: (row.comments ?? []).map((c: Row) => ({ id: c.id, ratingId: c.rating_id, userId: c.user_id, text: c.text, createdAt: c.created_at })),
+    commentsFor: row.comments_for,
+    guides: (row.guides ?? []).map(toGuide),
+    codes: (row.codes ?? []).map(toCode),
+    codesFor: row.codes_for ?? [],
+    missing: row.missing ?? [],
+    within,
   };
 }
 
-async function loadMember(userId: string): Promise<ServerState> {
-  const [[bathrooms, promotions, codes, removed], profiles, ratings, follows, likes, comments, want, guides, saved, plus, claims, blocked, reported, moderator] =
-    await Promise.all([
-      publicRows(),
-      table('profiles', 'id'),
-      table('ratings', 'id'),
-      table('follows', 'follower_id', 'followee_id'),
-      table('likes', 'rating_id', 'user_id'),
-      table('comments', 'created_at', 'id'),
-      table('want_to_go', 'created_at', 'bathroom_id'),
-      table('guides', 'created_at', 'id'),
-      table('saved_guides', 'created_at', 'guide_id'),
-      table('subscriptions', 'user_id'),
-      table('business_claims', 'bathroom_id'),
-      must(db().rpc('list_blocked')),
-      everyRow((from, to) => db().from('reports').select('target_id').order('target_id').range(from, to)),
-      table('moderators', 'user_id'),
-    ]);
-  const active = plus.find((p) => p.user_id === userId && new Date(p.active_until) > new Date());
+async function page(fn: string, args: Row = {}): Promise<Page> {
+  const row = await must<Row>(db().rpc(fn, args));
   return {
-    users: profiles.map((p) => ({
-      id: p.id,
-      name: p.name,
-      handle: p.handle,
-      city: p.city,
-      bio: p.bio ?? undefined,
-      avatarUri: p.avatar_path ? photoUrl(p.avatar_path) : undefined,
-      color: p.color ?? undefined,
-      favoriteIds: p.favorite_ids ?? undefined,
-    })),
-    bathrooms: bathrooms.map(toBathroom),
-    promotions: promotions.map(toPromotion),
-    removedPlaceIds: removed.map((r) => r.id),
-    codes: codes.map(toCode),
-    ratings: ratings.map((r) => ({
-      id: r.id,
-      userId: r.user_id,
-      bathroomId: r.bathroom_id,
-      amenities: r.amenities,
-      conditions: r.conditions,
-      caption: r.caption ?? undefined,
-      photoUri: r.photo_path ? photoUrl(r.photo_path) : undefined,
-      withUserIds: r.with_user_ids.length ? r.with_user_ids : undefined,
-      createdAt: r.created_at,
-    })),
-    rankings: rankingsFrom(
-      ratings.map((r) => ({ user: r.user_id, bathroomId: r.bathroom_id, bucket: r.bucket, position: r.position })),
-    ),
-    follows: group(follows, 'follower_id', 'followee_id'),
-    likes: group(likes, 'rating_id', 'user_id'),
-    comments: comments.map((c) => ({ id: c.id, ratingId: c.rating_id, userId: c.user_id, text: c.text, createdAt: c.created_at })),
-    wantToGo: want.map((w) => w.bathroom_id).reverse(),
-    guides: guides
-      .map((g) => ({
-        id: g.id,
-        ownerId: g.owner_id,
-        title: g.title,
-        area: g.area,
-        description: g.description ?? undefined,
-        stops: g.stops,
-        createdAt: g.created_at,
-      }))
-      .reverse(),
-    savedGuideIds: saved.map((s) => s.guide_id).reverse(),
-    plusSince: active?.started_at ?? null,
-    managedIds: claims.filter((c) => c.status === 'approved').map((c) => c.bathroom_id),
-    pendingClaimIds: claims.filter((c) => c.status === 'pending').map((c) => c.bathroom_id),
-    blocked: blocked.map(({ id, name, handle, city }) => ({ id, name, handle, city })),
-    reportedIds: reported.map((r) => r.target_id),
-    isModerator: moderator.length > 0,
+    ids: row.ids ?? [],
+    next: row.next ?? null,
+    guideIds: row.guide_ids ?? [],
+    areas: row.areas ?? [],
+    match: row.match ?? null,
+    total: row.total ?? 0,
+    found: toFound(row),
   };
 }
 
-export const load = (userId: string | null) => (userId ? loadMember(userId) : loadGuest());
+export const feedPage = (everyone: boolean, after: Cursor | null) => page('feed', { p_everyone: everyone, p_after: after });
+export const bathroomPage = (id: string, after: Cursor | null) => page('bathroom_page', { p_id: id, p_after: after });
+export const visitPage = (id: string) => page('visit_page', { p_id: id });
+export const personPage = (id: string, city: string | null, after: Cursor | null) => page('person_page', { p_id: id, p_city: city, p_after: after });
+export const connectionsPage = (id: string, followers: boolean, after: Cursor | null) =>
+  page('connections_page', { p_id: id, p_followers: followers, p_after: after });
+export const peopleToFollow = () => page('people_to_follow');
+export const findPeople = (query: string) => page('find_people', { p_query: query });
+export const leaderboard = (everyone: boolean) => page('leaderboard', { p_everyone: everyone });
+export const guidesPage = (area: string | null, after: Cursor | null) => page('guides_page', { p_area: area, p_after: after });
+export const guidePage = (id: string) => page('guide_page', { p_id: id });
+export const codesNear = ({ lat, lng }: LatLng) => page('codes_near', { p_lat: lat, p_lng: lng });
+export const bathroomsById = (ids: string[]) => page('bathrooms_by_id', { p_ids: ids });
+export const searchBathrooms = (query: string, { lat, lng }: LatLng) =>
+  page('search_bathrooms', { p_query: query, p_lat: lat, p_lng: lng });
+
+/** Bathrooms people have used around a point: the closest few hundred, and the best. */
+export async function bathroomsNear({ lat, lng }: LatLng, kinds: PlaceType[]): Promise<Page> {
+  const row = await must<Row>(db().rpc('bathrooms_near', { p_lat: lat, p_lng: lng, p_kinds: kinds.length ? kinds : null }));
+  // Asking for one kind says nothing about which others are gone.
+  return { ids: [], next: null, guideIds: [], areas: [], match: null, total: 0, found: toFound(row, kinds.length ? undefined : { lat, lng, reach: row.reach }) };
+}
+
+export const handleTaken = (handle: string) => must<boolean>(db().rpc('handle_taken', { p_handle: handle }));
+
+export interface Home {
+  found: Found;
+  mine: Mine;
+}
+
+/** What the app needs as soon as it opens: me, my list and who I follow. */
+export async function loadHome(userId: string | null): Promise<Home> {
+  const [row, blocked] = await Promise.all([must<Row>(db().rpc('home')), userId ? must(db().rpc('list_blocked')) : []]);
+  // An expired session gets a signed-out answer.
+  if (!userId || !row.following) {
+    if (userId) throw new Error('Not signed in');
+    return { found: toFound(row), mine: { ...nothingOfMine(), removedPlaceIds: row.removed } };
+  }
+  const claims: { id: string; status: string }[] = row.claims;
+  return {
+    found: toFound(row),
+    mine: {
+      rankings: { [userId]: rankingFrom(row.visits.filter((v: Row) => v.user_id === userId)) },
+      follows: { [userId]: row.following },
+      wantToGo: row.want,
+      savedGuideIds: row.saved,
+      plusSince: row.plus_since,
+      managedIds: claims.filter((c) => c.status === 'approved').map((c) => c.id),
+      pendingClaimIds: claims.filter((c) => c.status === 'pending').map((c) => c.id),
+      removedPlaceIds: row.removed,
+      blocked: blocked.map(({ id, name, handle, city }) => ({ id, name, handle, city })),
+      reportedIds: row.reported,
+      isModerator: row.moderator,
+    },
+  };
+}
+
+/** Puts a fresh copy of what's mine over the old one. */
+export function openHome<T extends ServerState>(state: T, { found, mine }: Home, userId: string | null): T {
+  return {
+    ...absorb(
+      {
+        ...state,
+        // Something of mine that didn't come back was deleted, perhaps on another phone.
+        ratings: state.ratings.filter((r) => r.userId !== userId),
+        guides: state.guides.filter((g) => g.ownerId !== userId),
+      },
+      found,
+    ),
+    ...mine,
+  };
+}
 
 // Changes --------------------------------------------------------------------
 
@@ -330,9 +360,11 @@ export async function updateProfile(id: string, { avatarUri, favoriteIds, ...pla
 }
 
 /** Moderators can delete anything. Others, a place they added that nobody else has used. */
-export async function deleteBathroom(id: string, photoUris: string[]) {
+export async function deleteBathroom(id: string) {
+  const visits = await must(db().from('ratings').select('photo_path').eq('bathroom_id', id).not('photo_path', 'is', null));
   await call('delete_bathroom', { p_id: id });
-  await Promise.all(photoUris.map(removePhoto));
+  // Leftover files are harmless, so this never fails the deletion.
+  if (visits.length) await db().storage.from('photos').remove(visits.map((v) => v.photo_path));
 }
 
 /** Someone else may have added the same map place first. That's fine: theirs stays. */

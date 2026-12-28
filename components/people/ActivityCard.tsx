@@ -16,16 +16,14 @@ import { Colors, Radius, Space } from '@/theme';
 /** One person's visit: who, where, the score it earned, and what they said. */
 export function ActivityCard({ rating, onBathroomPage }: { rating: Rating; onBathroomPage?: boolean }) {
   const router = useRouter();
-  const { meId, user, bathroom, scoreOf, likes, comments, wantToGo, toggleLike, toggleWantToGo } = useAppStore();
+  const { meId, user, bathroom, scoreOf, reactionsTo, wantToGo, toggleLike, toggleWantToGo } = useAppStore();
   const person = user(rating.userId);
   const place = bathroom(rating.bathroomId);
   if (!person || !place) return null;
 
   const mine = person.id === meId;
-  const likedBy = likes[rating.id] ?? [];
-  const liked = likedBy.includes(meId);
+  const { likes, liked, comments } = reactionsTo(rating.id);
   const saved = wantToGo.includes(place.id);
-  const commentCount = comments.filter((c) => c.ratingId === rating.id).length;
   const companions = (rating.withUserIds ?? []).flatMap((id) => user(id)?.name.split(' ')[0] ?? []);
   const conditions = rating.conditions.flatMap((id) => conditionById.get(id) ?? []);
 
@@ -84,7 +82,7 @@ export function ActivityCard({ rating, onBathroomPage }: { rating: Rating; onBat
           <IconButton
             icon={liked ? 'heart' : 'heart-outline'}
             label={liked ? 'Unlike' : 'Like'}
-            count={likedBy.length}
+            count={likes}
             selected={liked}
             color={liked ? Colors.primaryText : Colors.inkSoft}
             onPress={() => toggleLike(rating.id)}
@@ -92,7 +90,7 @@ export function ActivityCard({ rating, onBathroomPage }: { rating: Rating; onBat
           <IconButton
             icon="chatbubble-outline"
             label="Comments"
-            count={commentCount}
+            count={comments}
             color={Colors.inkSoft}
             onPress={() => router.push(`/activity/${rating.id}`)}
           />

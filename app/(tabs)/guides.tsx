@@ -1,14 +1,15 @@
 import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { FlatList, ScrollView, StyleSheet, View } from 'react-native';
 
 import { GuideCard } from '@/components/guide/GuideCard';
 import { IconButton } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Divider, EmptyState, TabHeader } from '@/components/ui/Layout';
+import { MoreBelow, Nothing } from '@/components/ui/Loading';
 import { usePullToRefresh } from '@/components/ui/refresh';
 import { Tabs } from '@/components/ui/Tabs';
-import { useAppStore } from '@/store/AppStore';
+import { useGuides } from '@/store/views';
 import { Colors, Space } from '@/theme';
 
 const TABS = [
@@ -25,49 +26,56 @@ const EMPTY = {
 
 export default function GuidesScreen() {
   const router = useRouter();
-  const { meId, guides, savedGuideIds } = useAppStore();
   const [tab, setTab] = useState<(typeof TABS)[number]['id']>('browse');
   const [area, setArea] = useState<string | null>(null);
 
+  const changeTab = (next: typeof tab) => {
+    setTab(next);
+    setArea(null);
+  };
   const refreshControl = usePullToRefresh();
 
-  const inTab = useMemo(
-    () =>
-      guides.filter((g) =>
-        tab === 'mine' ? g.ownerId === meId : tab === 'saved' ? savedGuideIds.includes(g.id) : true,
-      ),
-    [guides, savedGuideIds, tab],
-  );
-  const areas = [...new Set(inTab.map((g) => g.area))].sort();
-  const activeArea = area && areas.includes(area) ? area : null;
-  const shown = inTab.filter((g) => !activeArea || g.area === activeArea);
+  const { areas, guides, ...view } = useGuides(tab, area);
 
   return (
     <View style={styles.screen}>
       <TabHeader title="Guides">
         <IconButton icon="add" label="New guide" color={Colors.primaryText} onPress={() => router.push('/guide/edit')} />
       </TabHeader>
-      <Tabs tabs={TABS} value={tab} onChange={setTab} />
+      <Tabs tabs={TABS} value={tab} onChange={changeTab} />
       <FlatList
-        data={shown}
+        key={tab}
+        data={guides}
         refreshControl={refreshControl}
         keyExtractor={(g) => g.id}
         ListHeaderComponent={
-          areas.length > 1 ? (
+          areas.length > 1 || area ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.areas}>
-              <Chip label="All areas" selected={!activeArea} onPress={() => setArea(null)} />
+              <Chip label="All areas" selected={!area} onPress={() => setArea(null)} />
               {areas.map((a) => (
-                <Chip key={a} label={a} selected={activeArea === a} onPress={() => setArea(a)} />
+                <Chip key={a} label={a} selected={area === a} onPress={() => setArea(a)} />
               ))}
             </ScrollView>
           ) : undefined
         }
         renderItem={({ item }) => <GuideCard guide={item} />}
         ItemSeparatorComponent={Divider}
+        onEndReached={view.more}
+        onEndReachedThreshold={1}
+        ListFooterComponent={<MoreBelow view={view} />}
         ListEmptyComponent={
-          <EmptyState
-            {...EMPTY[tab]}
-            action={tab === 'saved' ? { label: 'Browse guides', onPress: () => setTab('browse') } : { label: 'New guide', onPress: () => router.push('/guide/edit') }}
+          <Nothing
+            view={view}
+            empty={
+              <EmptyState
+                {...EMPTY[tab]}
+                action={
+                  tab === 'saved'
+                    ? { label: 'Browse guides', onPress: () => changeTab('browse') }
+                    : { label: 'New guide', onPress: () => router.push('/guide/edit') }
+                }
+              />
+            }
           />
         }
       />
