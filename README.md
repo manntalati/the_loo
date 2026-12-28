@@ -66,7 +66,7 @@ already handles it.
 Eleven schemes are in `theme/palettes.ts`. Try one with
 `EXPO_PUBLIC_PALETTE=peach npx expo start --clear`, and change `DEFAULT_PALETTE`
 in `theme/index.ts` to keep it. The app icon and splash color (`assets`, `app.json`)
-are separate and match Cobalt.
+are separate and match Mocha.
 
 ## Checks
 

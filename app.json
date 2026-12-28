@@ -7,14 +7,14 @@
     "scheme": "theloo",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "backgroundColor": "#FAFBFE",
+    "backgroundColor": "#F1E6D6",
     "ios": {
       "supportsTablet": false
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon-foreground.png",
-        "backgroundColor": "#1E40AF"
+        "backgroundColor": "#573628"
       }
     },
     "web": {
@@ -23,8 +23,8 @@
       "favicon": "./public/icon-192.png",
       "name": "The Loo",
       "shortName": "The Loo",
-      "themeColor": "#1E40AF",
-      "backgroundColor": "#FAFBFE"
+      "themeColor": "#573628",
+      "backgroundColor": "#F1E6D6"
     },
     "plugins": [
       "expo-router",
@@ -33,7 +33,7 @@
         "expo-splash-screen",
         {
           "image": "./assets/icon-foreground.png",
-          "backgroundColor": "#1E40AF",
+          "backgroundColor": "#573628",
           "imageWidth": 220
         }
       ],

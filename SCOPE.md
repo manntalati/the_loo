@@ -48,7 +48,7 @@ ringed map pin and an offer card people show at the counter.
 |---|---|---|
 | Platform | React Native and Expo, SDK 58 | One codebase for iPhone and Android, and it runs in the App Store version of Expo Go. |
 | Scoring | Comparisons, not a slider | It's what makes Beli's numbers mean something. |
-| Look | Cobalt blue on white, orange for promotions | The blue of a restroom sign, and nothing like Beli's green. Orange only ever means paid. |
+| Look | Dark chocolate on tan, dusty pink for promotions | Warm, and nothing like Beli. Pink only ever means paid. |
 | Server | Supabase, with the rules in the database | The app's key is public, so the database has to be what says no. |
 | Privacy | Signed-out visitors never see who went where | Where someone uses the bathroom is personal. Members can see each other's visits. |
 | Theme | Light only for now | One theme done well first. |
