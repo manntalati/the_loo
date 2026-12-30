@@ -505,3 +505,21 @@ export async function deleteAccount(userId: string) {
   await clearPhotos(userId);
   await call('delete_account');
 }
+
+// Road trips -----------------------------------------------------------------
+
+export interface AlongRoute {
+  /** Where each place is, in meters along the line sent and off to its side. */
+  stops: { id: string; along: number; off: number }[];
+  gaps: { from: number; to: number }[];
+  found: Found;
+}
+
+/** Bathrooms and likely places beside a line. The server uses the line once and doesn't keep it. */
+export async function alongRoute(line: LatLng[], reachM: number): Promise<AlongRoute> {
+  const near = (n: number) => Number(n.toFixed(4));
+  const row = await must<Row>(
+    db().rpc('route_stops', { p_lats: line.map((p) => near(p.lat)), p_lngs: line.map((p) => near(p.lng)), p_reach: reachM }),
+  );
+  return { stops: row.stops, gaps: row.gaps, found: toFound(row) };
+}

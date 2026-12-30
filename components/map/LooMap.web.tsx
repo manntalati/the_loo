@@ -43,6 +43,8 @@ export default function LooMap({
   onSelect,
   onCenterChange,
   showsUserLocation,
+  route,
+  routeIsRough,
   span = 0.03,
 }: LooMapProps) {
   const { location } = useLocation();
@@ -115,6 +117,18 @@ export default function LooMap({
       L.circleMarker([location.lat, location.lng], { radius: 7, color: Colors.surface, weight: 3, fillColor: Colors.primary, fillOpacity: 1, interactive: false }).addTo(group);
     }
   }, [pins, selectedId, showsUserLocation, location]);
+
+  useEffect(() => {
+    if (!map.current || !route || route.length < 2) return;
+    const line = route.map((p): [number, number] => [p.lat, p.lng]);
+    const drawn = L.layerGroup([
+      L.polyline(line, { color: Colors.primary, weight: 4, dashArray: routeIsRough ? '10 8' : undefined, interactive: false }),
+      ...[line[0], line[line.length - 1]].map((end) =>
+        L.circleMarker(end, { radius: 6, color: Colors.primary, weight: 4, fillColor: Colors.surface, fillOpacity: 1, interactive: false }),
+      ),
+    ]).addTo(map.current);
+    return () => void drawn.remove();
+  }, [route, routeIsRough]);
 
   // isolation keeps Leaflet's own stacking from covering the app's buttons.
   return <div ref={box} style={{ position: 'absolute', inset: 0, isolation: 'isolate', background: Colors.sunken }} />;

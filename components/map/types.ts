@@ -16,6 +16,10 @@ export interface LooMapProps {
   /** Reports the middle of the map after a pan. Used to place a new bathroom. */
   onCenterChange?: (center: LatLng) => void;
   showsUserLocation?: boolean;
+  /** A line to draw under the pins, with a mark at each end. */
+  route?: LatLng[];
+  /** Draws it dashed, for one that doesn't follow roads. */
+  routeIsRough?: boolean;
   /** Degrees of latitude in view. */
   span?: number;
 }
