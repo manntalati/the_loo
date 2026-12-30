@@ -120,6 +120,7 @@ const PROBLEMS: Record<string, string> = {
   // The database refused: the thing is gone or hidden, or the account can't do this.
   '42501': "You can't do that. It may have been taken down.",
   P0002: "That's already gone.",
+  '54000': "You can't change these hours today. Try tomorrow.",
   '55006': "Other people have used this place, so it can't be deleted now.",
 };
 const problemText = (error: unknown) =>
@@ -679,6 +680,11 @@ function useStoreValue() {
           },
           () => server.addComment(comment),
         );
+      },
+      /** Saves something about a bathroom that's kept outside this store. See store/hours.tsx. */
+      saveAbout: (bathroomId: string, save: () => Promise<unknown>) => {
+        keep([bathroomId]);
+        return commit(() => ({}), save);
       },
       toggleWantToGo: (bathroomId: string) => {
         keep([bathroomId]);

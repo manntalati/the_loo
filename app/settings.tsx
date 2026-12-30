@@ -8,6 +8,7 @@ import { Divider, LinkRow, Screen, Section } from '@/components/ui/Layout';
 import { PLUS_PRICE } from '@/lib/billing';
 import { goHome } from '@/lib/navigation';
 import { useAppStore } from '@/store/AppStore';
+import { useHours } from '@/store/hours';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -70,6 +71,7 @@ function Account() {
 function ResetDemo() {
   const router = useRouter();
   const { resetDemo } = useAppStore();
+  const { resetHours } = useHours();
 
   return (
     <ConfirmRow
@@ -81,6 +83,7 @@ function ResetDemo() {
       no="Keep everything"
       onYes={() => {
         resetDemo();
+        resetHours();
         router.back();
       }}
     />

@@ -117,7 +117,21 @@ export function mapPlaceId(type: keyof typeof TYPE_DIGIT, id: number): string {
 
 export const isMapPlace = (id: string) => MAP_ID.test(id);
 
+/** The other way around: which map entry an id came from, or null if it didn't come from one. */
+export function mapElement(id: string): { type: keyof typeof TYPE_DIGIT; id: number } | null {
+  if (!isMapPlace(id)) return null;
+  const type = (['node', 'way', 'relation'] as const).find((t) => TYPE_DIGIT[t] === Number(id[12]));
+  return type ? { type, id: parseInt(id.slice(24), 16) } : null;
+}
+
 const short = (text: string | undefined, max: number) => text?.trim().slice(0, max) || undefined;
+
+const MAX_HOURS = 250;
+/** Never cut short: half of someone's hours are the wrong hours. */
+export const mapHours = (tags: Record<string, string> = {}) => {
+  const hours = tags.opening_hours?.trim();
+  return hours && hours.length <= MAX_HOURS ? hours : undefined;
+};
 
 /** null for anything we can't place, or that strangers aren't allowed to use. */
 export function elementToBathroom(el: OverpassElement, area: string): Bathroom | null {
@@ -147,14 +161,15 @@ export function elementToBathroom(el: OverpassElement, area: string): Bathroom |
     directionsNote: venue ? undefined : (short(tags.description, 200) ?? short(tags.note, 200)),
     amenities: venue ? [] : mapAmenities(tags),
     unconfirmed: venue && tags.toilets !== 'yes' ? true : undefined,
+    hours: mapHours(tags),
     createdBy: '',
     createdAt: '',
   };
 }
 
-async function requestOverpass(endpoint: string, query: string): Promise<OverpassResponse> {
+async function requestOverpass(endpoint: string, query: string, timeoutMs = REQUEST_TIMEOUT_MS): Promise<OverpassResponse> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(endpoint, {
       method: 'POST',
@@ -181,6 +196,10 @@ async function askOverpass(query: string): Promise<OverpassElement[]> {
   }
   throw lastError instanceof Error ? lastError : new Error('Overpass request failed');
 }
+
+/** Asks one server, once. For what a screen can do without. */
+export const askOverpassOnce = async (query: string, timeoutMs: number) =>
+  (await requestOverpass(OVERPASS_ENDPOINTS[0], query, timeoutMs)).elements;
 
 /** Public bathrooms near `origin`. `area` names the city for places that don't say. */
 export async function fetchNearbyBathrooms(
