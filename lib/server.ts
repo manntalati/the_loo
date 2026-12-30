@@ -110,6 +110,8 @@ const toBathroom = (r: Row): Bathroom => ({
   accessNote: r.access_note ?? undefined,
   directionsNote: r.directions_note ?? undefined,
   amenities: r.amenities,
+  lacks: r.lacks,
+  answers: r.answers,
   codeOptOut: r.code_opt_out,
   unconfirmed: r.unconfirmed || undefined,
   createdBy: r.created_by ?? '',
@@ -382,6 +384,7 @@ export const addBathroom = (b: Bathroom) =>
       access_note: b.accessNote ?? null,
       directions_note: b.directionsNote ?? null,
       amenities: b.amenities ?? [],
+      lacks: b.lacks ?? [],
       unconfirmed: b.unconfirmed ?? false,
       created_by: b.createdBy,
     }, { onConflict: 'id', ignoreDuplicates: true }),
@@ -505,3 +508,25 @@ export async function deleteAccount(userId: string) {
   await clearPhotos(userId);
   await call('delete_account');
 }
+
+// My needs. Nobody else can read these.
+
+/** null if I've never saved any. */
+export async function loadNeeds(me: string): Promise<string[] | null> {
+  const [row] = await must(db().from('my_needs').select('needs').eq('user_id', me));
+  return row?.needs ?? null;
+}
+export const saveNeeds = (me: string, needs: string[]) =>
+  needs.length ? must(db().from('my_needs').upsert({ user_id: me, needs })) : must(db().from('my_needs').delete().eq('user_id', me));
+
+/** Bathrooms around a point known to have any of the things people can need. */
+export const knownNear = ({ lat, lng }: LatLng) => page('known_near', { p_lat: lat, p_lng: lng });
+
+/** What I've said a bathroom has and doesn't have. */
+export async function myAnswers(bathroomId: string): Promise<Record<string, boolean>> {
+  const rows = await must(db().from('amenity_answers').select('amenity, has').eq('bathroom_id', bathroomId));
+  return Object.fromEntries(rows.map((r) => [r.amenity, r.has]));
+}
+/** `place` is for one straight off the map, which the server may not have yet. */
+export const answerAmenity = (bathroomId: string, amenity: string, has: boolean | null, place?: Bathroom) =>
+  call('answer_amenity', { p_bathroom_id: bathroomId, p_amenity: amenity, p_has: has, p_place: place ?? null });

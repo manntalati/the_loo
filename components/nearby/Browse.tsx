@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import LooMap from '@/components/map/LooMap';
 import { useMapPlaces, usePlacesOfKind } from '@/components/map/useMapPlaces';
+import { OnlyMatches } from '@/components/needs/OnlyMatches';
 import { PlaceRow, PromotedRow } from '@/components/place/PlaceRow';
 import { TypePicker } from '@/components/place/TypePicker';
 import { Button } from '@/components/ui/Button';
@@ -18,9 +19,11 @@ import { usePullToRefresh } from '@/components/ui/refresh';
 import { FEATURED_CITIES } from '@/lib/cities';
 import { plural } from '@/lib/format';
 import { distanceMeters, type LatLng } from '@/lib/geo';
+import { arrange, CLOSE_M, describeMatch, MATCH_HEADING, pickUrgent } from '@/lib/needs';
 import { isUnconfirmed, spreadPins } from '@/lib/places';
 import type { PlaceType } from '@/lib/types';
 import { useAppStore } from '@/store/AppStore';
+import { useKnownNear, useNeeds } from '@/store/needs';
 import { Colors, Radius, Space } from '@/theme';
 
 const NEARBY_RADIUS_M = 40_000;
@@ -67,6 +70,7 @@ export const Browse = memo(function Browse({
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { bathrooms, statsFor, promotionFor } = useAppStore();
+  const { needs, onlyMatches, setOnlyMatches } = useNeeds();
   const [filters, setFilters] = useState<ReadonlySet<string>>(new Set<string>());
   const [sort, setSort] = useState<Sort>('closest');
   const [bigMap, setBigMap] = useState(false);
@@ -78,8 +82,9 @@ export const Browse = memo(function Browse({
   const refreshControl = usePullToRefresh();
   const map = useMapPlaces(settled ? origin : null);
   usePlacesOfKind(settled ? origin : null, kinds);
+  useKnownNear(settled ? origin : null);
 
-  const items = useMemo(() => {
+  const found = useMemo(() => {
     return bathrooms
       .map((bathroom) => ({
         bathroom,
@@ -100,6 +105,9 @@ export const Browse = memo(function Browse({
           : (b.stats.avgScore ?? -1) - (a.stats.avgScore ?? -1),
       );
   }, [bathrooms, statsFor, origin, filters, kinds, sort]);
+  const all = useMemo(() => arrange(found, needs), [found, needs]);
+  const matching = useMemo(() => all.filter((p) => p.match === 'all'), [all]);
+  const items = onlyMatches ? matching : all;
 
   const pins = useMemo(
     () =>
@@ -116,9 +124,10 @@ export const Browse = memo(function Browse({
   );
   const promoted = items.find(({ bathroom }) => promotionFor(bathroom.id));
   const selected = items.find(({ bathroom }) => bathroom.id === selectedId);
-  const urgent = [...items]
-    .sort((a, b) => a.distanceM - b.distanceM)
-    .find(({ bathroom, stats }) => bathroom.access === 'public' && !isUnconfirmed(bathroom, stats.ratingCount) && (stats.avgScore ?? DECENT_SCORE) >= DECENT_SCORE);
+  const urgent = pickUrgent(
+    items.filter(({ bathroom, stats }) => bathroom.access === 'public' && !isUnconfirmed(bathroom, stats.ratingCount)),
+    ({ stats }) => (stats.avgScore ?? DECENT_SCORE) >= DECENT_SCORE,
+  );
 
   const toggleFilter = (id: string) =>
     setFilters((prev) => {
@@ -188,7 +197,7 @@ export const Browse = memo(function Browse({
         ) : null}
         {selected ? (
           <View style={styles.preview}>
-            <PlaceRow bathroom={selected.bathroom} distanceM={selected.distanceM} />
+            <PlaceRow bathroom={selected.bathroom} distanceM={selected.distanceM} showNeeds />
           </View>
         ) : null}
       </View>
@@ -214,6 +223,12 @@ export const Browse = memo(function Browse({
                   selected={kinds.size > 0}
                   onPress={() => setPicking(true)}
                 />
+                <Chip
+                  icon="checkbox-outline"
+                  label={needs.length > 0 ? `My needs, ${needs.length}` : 'My needs'}
+                  selected={needs.length > 0}
+                  onPress={() => router.push('/needs')}
+                />
                 {typeChips.map((id) => (
                   <Chip key={id} label={PLACE_TYPES[id].label} icon={PLACE_TYPES[id].icon} selected={kinds.has(id)} onPress={() => toggleKind(id)} />
                 ))}
@@ -223,6 +238,7 @@ export const Browse = memo(function Browse({
                   <Chip key={tag.id} label={tag.label} selected={filters.has(tag.id)} onPress={() => toggleFilter(tag.id)} />
                 ))}
               </ScrollView>
+              <OnlyMatches matches={matching.length} others={all.length - matching.length} />
               {map.state === 'loading' || map.state === 'error' ? (
                 <View style={styles.mapNote}>
                   <Txt variant="meta" tone="soft" accessibilityLiveRegion="polite" style={styles.flex}>
@@ -243,16 +259,36 @@ export const Browse = memo(function Browse({
                     </Txt>
                     <Txt variant="meta" tone="onPrimarySoft" numberOfLines={1}>
                       {urgent.bathroom.venue}
-                      {urgent.stats.avgScore == null ? ' is the closest open one' : ' is close, open and decent'}
+                      {urgent.match === 'all'
+                        ? urgent.distanceM <= CLOSE_M
+                          ? ' is close and open'
+                          : ' is the closest that fits'
+                        : urgent.stats.avgScore == null
+                          ? ' is the closest open one'
+                          : ' is close, open and decent'}
                     </Txt>
+                    {urgent.match ? (
+                      <Txt variant="meta" tone="onPrimarySoft">
+                        {describeMatch(needs, urgent.stats)}
+                      </Txt>
+                    ) : null}
                   </View>
                   <Ionicons name="arrow-forward" size={20} color={Colors.onPrimary} />
                 </Pressable>
               ) : null}
-              {promoted ? <PromotedRow bathroom={promoted.bathroom} distanceM={promoted.distanceM} /> : null}
+              {promoted ? <PromotedRow bathroom={promoted.bathroom} distanceM={promoted.distanceM} showNeeds /> : null}
             </>
           }
-          renderItem={({ item }) => <PlaceRow bathroom={item.bathroom} distanceM={item.distanceM} />}
+          renderItem={({ item, index }) => (
+            <>
+              {item.match && item.match !== items[index - 1]?.match ? (
+                <Txt variant="heading" style={styles.group}>
+                  {MATCH_HEADING[item.match]}
+                </Txt>
+              ) : null}
+              <PlaceRow bathroom={item.bathroom} distanceM={item.distanceM} showNeeds />
+            </>
+          )}
           ItemSeparatorComponent={Divider}
           ListFooterComponent={
             items.length > 0 ? (
@@ -267,7 +303,13 @@ export const Browse = memo(function Browse({
             ) : undefined
           }
           ListEmptyComponent={
-            filters.size + kinds.size > 0 ? (
+            onlyMatches && all.length > 0 ? (
+              <EmptyState
+                title="No confirmed matches here"
+                body={`Nobody has confirmed what you need at the ${plural(all.length, 'place')} here. Most haven't been checked.`}
+                action={{ label: 'Show them anyway', onPress: () => setOnlyMatches(false) }}
+              />
+            ) : filters.size + kinds.size > 0 ? (
               <EmptyState
                 title="Nothing matches"
                 body="No bathroom here has everything you picked."
@@ -339,6 +381,7 @@ const styles = StyleSheet.create({
   sheetBody: { padding: Space.lg, paddingBottom: Space.xl },
   sheetFoot: { padding: Space.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.line },
   links: { paddingHorizontal: Space.lg },
+  group: { paddingHorizontal: Space.lg, paddingTop: Space.lg, paddingBottom: Space.xs },
   mapNote: { flexDirection: 'row', alignItems: 'center', gap: Space.md, minHeight: 36, paddingHorizontal: Space.lg, paddingBottom: Space.sm },
   urgent: {
     flexDirection: 'row',

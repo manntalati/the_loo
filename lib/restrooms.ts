@@ -101,7 +101,30 @@ function mapAmenities(tags: Record<string, string>): string[] {
   if (truthy(tags.bidet)) amenities.push('bidet');
   if (tags['toilets:hand_drying'] === 'electric_hand_dryer') amenities.push('hand-dryer');
   if (tags['toilets:hand_drying'] === 'paper_towel') amenities.push('paper-towels');
+  if (hasPeriodProducts(tags)) amenities.push('period-products');
   return amenities;
+}
+
+/** 'limited' means in some stalls. */
+const hasPeriodProducts = (tags: Record<string, string>) => ['yes', 'limited'].includes(tags['toilets:menstrual_products']);
+
+/** What a cafe's or station's entry says about its bathroom. Plain `wheelchair` is about the front door. */
+function venueAmenities(tags: Record<string, string>): string[] {
+  const amenities: string[] = [];
+  if (truthy(tags['toilets:wheelchair'])) amenities.push('accessible');
+  if (truthy(tags.changing_table)) amenities.push('changing-table');
+  if (hasPeriodProducts(tags)) amenities.push('period-products');
+  return amenities;
+}
+
+/** Only what the map says outright. A missing tag says nothing. */
+function mapLacks(tags: Record<string, string>, venue: boolean): string[] {
+  const lacks: string[] = [];
+  if (tags[venue ? 'toilets:wheelchair' : 'wheelchair'] === 'no') lacks.push('accessible');
+  if (!venue && tags.unisex === 'no') lacks.push('gender-neutral');
+  if (tags.changing_table === 'no') lacks.push('changing-table');
+  if (tags['toilets:menstrual_products'] === 'no') lacks.push('period-products');
+  return lacks;
 }
 
 const TYPE_DIGIT = { node: 1, way: 2, relation: 3 } as const;
@@ -145,7 +168,8 @@ export function elementToBathroom(el: OverpassElement, area: string): Bathroom |
     accessNote: short(accessNote, 200),
     // On a venue these tags describe the business, not its bathroom.
     directionsNote: venue ? undefined : (short(tags.description, 200) ?? short(tags.note, 200)),
-    amenities: venue ? [] : mapAmenities(tags),
+    amenities: venue ? venueAmenities(tags) : mapAmenities(tags),
+    lacks: mapLacks(tags, !!venue),
     unconfirmed: venue && tags.toilets !== 'yes' ? true : undefined,
     createdBy: '',
     createdAt: '',

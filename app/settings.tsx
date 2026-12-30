@@ -8,15 +8,24 @@ import { Divider, LinkRow, Screen, Section } from '@/components/ui/Layout';
 import { PLUS_PRICE } from '@/lib/billing';
 import { goHome } from '@/lib/navigation';
 import { useAppStore } from '@/store/AppStore';
+import { useNeeds } from '@/store/needs';
 
 export default function SettingsScreen() {
   const router = useRouter();
   const { me, plusSince, hasServer, blocked, isModerator } = useAppStore();
+  const { needs } = useNeeds();
 
   return (
     <Screen>
       <View>
         <LinkRow icon="person-circle-outline" title="Edit profile" detail={`@${me.handle}`} onPress={() => router.push('/edit-profile')} />
+        <Divider />
+        <LinkRow
+          icon="checkbox-outline"
+          title="My needs"
+          detail={needs.length ? `${needs.length} picked, private to you` : 'What a bathroom has to have. Private to you.'}
+          onPress={() => router.push('/needs')}
+        />
         <Divider />
         <LinkRow
           icon="key-outline"
@@ -70,6 +79,7 @@ function Account() {
 function ResetDemo() {
   const router = useRouter();
   const { resetDemo } = useAppStore();
+  const { forgetNeeds } = useNeeds();
 
   return (
     <ConfirmRow
@@ -81,6 +91,7 @@ function ResetDemo() {
       no="Keep everything"
       onYes={() => {
         resetDemo();
+        forgetNeeds();
         router.back();
       }}
     />

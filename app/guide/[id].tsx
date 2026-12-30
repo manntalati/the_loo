@@ -103,7 +103,7 @@ export default function GuideScreen() {
           {stops.map((stop, i) => (
             <View key={stop.bathroomId} style={stop.bathroomId === selectedId && { backgroundColor: Colors.tintWash }}>
               {i > 0 ? <Divider /> : null}
-              <PlaceRow bathroom={stop.place} rank={i + 1} note={stop.note} score={scoreOf(guide.ownerId, stop.bathroomId) ?? undefined} />
+              <PlaceRow bathroom={stop.place} rank={i + 1} note={stop.note} showNeeds score={scoreOf(guide.ownerId, stop.bathroomId) ?? undefined} />
             </View>
           ))}
         </View>

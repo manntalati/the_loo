@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { Linking, Platform, Share, StyleSheet, View } from 'react-native';
 
 import { ActivityCard } from '@/components/people/ActivityCard';
+import { NeedsCard } from '@/components/needs/NeedsCard';
 import { CodeCard } from '@/components/place/CodeCard';
 import { OfferCard } from '@/components/place/OfferCard';
 import { GuideCard } from '@/components/guide/GuideCard';
@@ -133,6 +134,8 @@ export default function BathroomScreen() {
             />
           </View>
         ) : null}
+
+        <NeedsCard bathroom={bathroom} stats={stats} />
 
         <Section title="Getting in">
           <View style={styles.facts}>

@@ -64,6 +64,10 @@ export interface Bathroom {
   unconfirmed?: boolean;
   /** Known from the map before anyone has ranked it. Raters' tags are added to these. */
   amenities?: string[];
+  /** The map says it doesn't have these. */
+  lacks?: string[];
+  /** How many people said yes and no when asked if it has something. */
+  answers?: Record<string, [yes: number, no: number]>;
   /** The venue asked us not to share its door code. */
   codeOptOut?: boolean;
   createdBy: string;

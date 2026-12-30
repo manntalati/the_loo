@@ -10,7 +10,10 @@ import { PLACE_TYPE_IDS, PLACE_TYPES } from '@/constants/places';
 import { findSpot } from '@/lib/area';
 import { FEATURED_CITIES, findCity, fold, searchCities, type City } from '@/lib/cities';
 import type { LatLng } from '@/lib/geo';
+import { matchesFirst } from '@/lib/needs';
 import type { PlaceType } from '@/lib/types';
+import { useAppStore } from '@/store/AppStore';
+import { useNeeds } from '@/store/needs';
 import { Colors, Space } from '@/theme';
 
 interface SearchResultsProps {
@@ -31,7 +34,9 @@ const matchingTypes = (query: string) => {
 export function SearchResults({ query, origin, onCity, onType }: SearchResultsProps) {
   const router = useRouter();
   const { results: found, totals, pick, searching, failed } = usePlaceSearch(query, origin);
-  const results = found ?? [];
+  const { statsFor } = useAppStore();
+  const { needs } = useNeeds();
+  const results = matchesFirst(found ?? [], needs, ({ bathroom }) => statsFor(bathroom.id, totals[bathroom.id] && { bathroom, totals: totals[bathroom.id] }));
   const [notFound, setNotFound] = useState<string | null>(null);
   const typed = query.trim();
   const cities = typed ? searchCities(typed) : POPULAR;
@@ -61,6 +66,7 @@ export function SearchResults({ query, origin, onCity, onType }: SearchResultsPr
           totals={totals[bathroom.id]}
           distanceM={distanceM}
           showCity
+          showNeeds
           onPress={() => {
             pick(bathroom);
             router.push(`/bathroom/${bathroom.id}`);

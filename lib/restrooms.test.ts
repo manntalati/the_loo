@@ -22,6 +22,7 @@ test('map tags become access, amenities and a name', () => {
   assert.equal(place?.access, 'customers');
   assert.equal(place?.accessNote, 'Fee: 1 EUR');
   assert.deepEqual(place?.amenities, ['accessible']);
+  assert.deepEqual(place?.lacks, []);
 });
 
 test('private toilets and ones with no location are left out', () => {
@@ -48,4 +49,19 @@ test('a cafe is only a likely bathroom until its map entry says so', () => {
   assert.deepEqual(cafe({ wheelchair: 'yes' })?.amenities, []);
   assert.equal(cafe({ amenity: 'bar' })?.placeType, 'bar');
   assert.equal(cafe({ amenity: '', highway: 'rest_area' })?.access, 'public');
+});
+
+test('the map only says a bathroom lacks something when it says so outright', () => {
+  const read = (tags: Record<string, string>) => {
+    const place = elementToBathroom({ type: 'node', id: 1, lat: 1, lon: 2, tags }, 'X');
+    return [place?.amenities, place?.lacks];
+  };
+  const toilets = { amenity: 'toilets' };
+  assert.deepEqual(read({ ...toilets, 'toilets:menstrual_products': 'limited', wheelchair: 'limited' }), [['period-products'], []]);
+  assert.deepEqual(read({ ...toilets, wheelchair: 'no', changing_table: 'no', unisex: 'yes' }), [['gender-neutral'], ['accessible', 'changing-table']]);
+  // The step at a cafe's door isn't about its bathroom.
+  const cafe = { amenity: 'cafe', name: 'Bean' };
+  assert.deepEqual(read({ ...cafe, wheelchair: 'no' }), [[], []]);
+  assert.deepEqual(read({ ...cafe, 'toilets:wheelchair': 'yes', changing_table: 'yes' }), [['accessible', 'changing-table'], []]);
+  assert.deepEqual(read({ ...cafe, 'toilets:wheelchair': 'no' }), [[], ['accessible']]);
 });

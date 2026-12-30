@@ -191,7 +191,7 @@ export function ProfileView({ user, profile, city, onCity }: {
           want.map((b, i) => (
             <View key={b.id}>
               {i > 0 ? <Divider /> : null}
-              <PlaceRow bathroom={b} />
+              <PlaceRow bathroom={b} showNeeds />
             </View>
           ))
         ) : (

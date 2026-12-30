@@ -27,6 +27,7 @@ import {
 } from '@/data/mock';
 import { bestCode } from '@/lib/codes';
 import { absorb, forStorage, type Found } from '@/lib/cache';
+import { recount, settle, type Known } from '@/lib/needs';
 import { emptyRanking, flatten, insertAt, removeFrom, scoresOf } from '@/lib/ranking';
 import * as server from '@/lib/server';
 import type { Page, ProfileChanges, ServerState } from '@/lib/server';
@@ -90,7 +91,7 @@ const initialState = supabase ? guestState : demoState;
 
 const NOBODY: User = { id: '', name: '', handle: '', city: '' };
 
-export interface BathroomStats extends Score {
+export interface BathroomStats extends Score, Known {
   /** Average across people I follow. */
   friendScore: number | null;
   /** People I follow who ranked it, highest score first. */
@@ -442,7 +443,7 @@ function useStoreValue() {
 
   const lookups = useMemo(() => {
     const statsById = new Map<string, BathroomStats>();
-    const workOut = (id: string, others: Totals | undefined, known: string[] | undefined): BathroomStats => {
+    const workOut = (id: string, others: Totals | undefined, place: Bathroom | undefined): BathroomStats => {
       const myScore = scoresByUser.get(meId)?.get(id) ?? null;
       const mine = myScore == null ? null : { score: myScore, amenities: ratingsByPair.get(pair(meId, id))?.amenities ?? [] };
       const friends = (others?.friends ?? [])
@@ -454,8 +455,8 @@ function useStoreValue() {
       const score = withMine(others, mine);
       return {
         ...score,
-        // What the map says it has counts too, whoever has or hasn't ticked it.
-        amenities: known?.length ? [...new Set([...score.amenities, ...known])] : score.amenities,
+        // What the map says and what people answered count too, whoever has or hasn't ticked it.
+        ...settle(score.amenities, place, (tag) => (others?.tags[tag] ?? 0) + Number(mine?.amenities.includes(tag) ?? false)),
         friendScore: mean(friends.map((f) => f.score)),
         friends,
         myScore,
@@ -463,9 +464,9 @@ function useStoreValue() {
     };
     /** A search result can bring its own totals, since it isn't in the store yet. */
     const statsFor = (id: string, found?: { bathroom: Bathroom; totals: Totals }): BathroomStats => {
-      if (found && !totals[id]) return workOut(id, found.totals, found.bathroom.amenities);
+      if (found && !totals[id]) return workOut(id, found.totals, found.bathroom);
       let stats = statsById.get(id);
-      if (!stats) statsById.set(id, (stats = workOut(id, totals[id], bathroomsById.get(id)?.amenities)));
+      if (!stats) statsById.set(id, (stats = workOut(id, totals[id], bathroomsById.get(id))));
       return stats;
     };
     const scoreOf = (userId: string, bathroomId: string): number | null =>
@@ -683,6 +684,23 @@ function useStoreValue() {
       toggleWantToGo: (bathroomId: string) => {
         keep([bathroomId]);
         return flip('wantToGo', bathroomId, server.setWantToGo);
+      },
+
+      /**
+       * Says whether a bathroom has something. Not `keep`: that would put my name on a map
+       * place next to an answer that should stay anonymous. See answer_amenity.
+       */
+      answerAmenity: (bathroomId: string, amenity: string, before: boolean | null, after: boolean | null) => {
+        const { bathrooms: saved, mapPlaces } = latest.current;
+        const place = saved.some((b) => b.id === bathroomId) ? undefined : mapPlaces.find((p) => p.id === bathroomId);
+        return commit(
+          (s) => ({
+            bathrooms: (place ? [...s.bathrooms, place] : s.bathrooms).map((b) =>
+              b.id === bathroomId ? { ...b, answers: recount(b.answers, amenity, before, after) } : b,
+            ),
+          }),
+          () => server.answerAmenity(bathroomId, amenity, after, place),
+        );
       },
 
       saveGuide: (draft: GuideDraft, id?: string): string => {

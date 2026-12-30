@@ -40,9 +40,9 @@ const BATHROOMS: BathroomSeed[] = [
   { id: 'b-target', venue: 'Target, Campustown', name: '1st floor, by the pharmacy', placeType: 'shop', city: 'Champaign', lat: 40.11017, lng: -88.23811, access: 'public' },
   { id: 'b-arc', venue: 'ARC', name: 'Main level locker rooms', placeType: 'campus', city: 'Champaign', lat: 40.10108, lng: -88.23612, access: 'customers', accessNote: 'i-card tap at the entrance.' },
   { id: 'b-foellinger', venue: 'Foellinger Auditorium', name: 'Ground floor', placeType: 'campus', city: 'Champaign', lat: 40.10585, lng: -88.22723, access: 'public', directionsNote: 'Side entrance, down the ramp.' },
-  { id: 'b-prairie', venue: 'Prairie Pump & Go', name: 'Inside, past the coolers', placeType: 'gas', city: 'Champaign', lat: 40.11635, lng: -88.23405, access: 'public', directionsNote: 'Straight back from the front door.' },
-  { id: 'b-secondcup', venue: 'Second Cup Diner', name: 'Down the back stairs', placeType: 'restaurant', city: 'Champaign', lat: 40.11302, lng: -88.23312, access: 'code', accessNote: 'Keypad on the door.' },
-  { id: 'b-kernel', venue: 'Kernel Coffee', name: 'Single room by the bar', placeType: 'cafe', city: 'Champaign', lat: 40.10672, lng: -88.23188, access: 'code', accessNote: 'Keypad on the door.' },
+  { id: 'b-prairie', venue: 'Prairie Pump & Go', name: 'Inside, past the coolers', placeType: 'gas', city: 'Champaign', lat: 40.11635, lng: -88.23405, access: 'public', directionsNote: 'Straight back from the front door.', lacks: ['gender-neutral'] },
+  { id: 'b-secondcup', venue: 'Second Cup Diner', name: 'Down the back stairs', placeType: 'restaurant', city: 'Champaign', lat: 40.11302, lng: -88.23312, access: 'code', accessNote: 'Keypad on the door.', answers: { accessible: [0, 3], 'changing-table': [1, 0] } },
+  { id: 'b-kernel', venue: 'Kernel Coffee', name: 'Single room by the bar', placeType: 'cafe', city: 'Champaign', lat: 40.10672, lng: -88.23188, access: 'code', accessNote: 'Keypad on the door.', answers: { 'period-products': [3, 0], accessible: [1, 1] } },
   // Chicago
   { id: 'b-culturalcenter', venue: 'Chicago Cultural Center', name: '1st floor, Randolph side', placeType: 'venue', city: 'Chicago', lat: 41.8838, lng: -87.6249, access: 'public' },
   { id: 'b-washington', venue: 'Harold Washington Library', name: '3rd floor', placeType: 'library', city: 'Chicago', lat: 41.8763, lng: -87.6282, access: 'public', directionsNote: 'Take the escalator, then right at the top.' },
@@ -85,7 +85,7 @@ type RatingSeed = [
 ];
 
 const RATINGS: RatingSeed[] = [
-  ['b-prairie', 'u-alex', 0.1, ['paper-towels', 'changing-table', 'accessible'], ['spotless', 'stocked'], 'A gas station bathroom with fresh flowers. I bought a coffee out of respect.'],
+  ['b-prairie', 'u-alex', 0.1, ['paper-towels', 'changing-table', 'accessible', 'period-products'], ['spotless', 'stocked'], 'A gas station bathroom with fresh flowers. I bought a coffee out of respect.'],
   ['b-kernel', 'u-priya', 0.6, ['single-occupancy', 'gender-neutral', 'plush-tp'], ['smells-great', 'no-line'], 'Good soap. Suspiciously good soap.'],
   ['b-juniper', 'u-jordan', 1.2, ['plush-tp', 'single-occupancy', 'accessible'], ['spotless', 'smells-great'], 'Rolled cloth towels. Nobody asked if I was a guest.', ['u-theo']],
   ['b-secondcup', 'u-alex', 2, ['hand-dryer'], ['stocked'], 'Steep stairs, decent payoff.'],

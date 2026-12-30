@@ -18,6 +18,7 @@ import { Notice } from '@/components/ui/Notice';
 import { setupPwa } from '@/lib/pwa';
 import { AppStoreProvider, useAppStore } from '@/store/AppStore';
 import { LocationProvider } from '@/store/LocationContext';
+import { NeedsProvider } from '@/store/needs';
 import { Colors, Font } from '@/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -56,6 +57,7 @@ const OPEN_TO_GUESTS = new Set([
   'finish-profile',
   'bathroom/[id]',
   'codes',
+  'needs',
   'plus',
 ]);
 
@@ -68,7 +70,9 @@ export default function RootLayout() {
     <AppStoreProvider>
       <LocationProvider>
         <ThemeProvider value={navTheme}>
-          <Navigator />
+          <NeedsProvider>
+            <Navigator />
+          </NeedsProvider>
           <Notice />
           <StatusBar style="dark" />
         </ThemeProvider>
@@ -134,6 +138,7 @@ function Navigator() {
       <Stack.Screen name="people" options={{ title: 'Find people' }} />
       <Stack.Screen name="leaderboard" options={{ title: 'Leaderboard' }} />
       <Stack.Screen name="codes" options={{ title: 'Door codes' }} />
+      <Stack.Screen name="needs" options={{ title: 'My needs' }} />
       <Stack.Screen name="settings" options={{ title: 'Settings' }} />
       <Stack.Screen name="edit-profile" options={sheet('Edit profile')} />
       <Stack.Screen name="business/index" options={{ title: 'For businesses' }} />

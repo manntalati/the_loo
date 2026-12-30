@@ -46,6 +46,7 @@ export default function CodesScreen() {
                 <PlaceRow
                   bathroom={bathroom}
                   distanceM={distanceM}
+                  showNeeds
                   note={status.reliable ? `Worked ${timeAgo(status.confirmedAt)}` : 'May have changed'}
                   trailing={
                     <View style={[styles.code, !status.reliable && styles.stale]}>

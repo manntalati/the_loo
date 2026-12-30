@@ -22,6 +22,7 @@ export const AMENITY_TAGS: AmenityTag[] = [
   { id: 'accessible', label: 'Accessible stall', icon: 'accessibility-outline' },
   { id: 'gender-neutral', label: 'Gender-neutral', icon: 'people-outline' },
   { id: 'single-occupancy', label: 'Single occupancy', icon: 'lock-closed-outline' },
+  { id: 'period-products', label: 'Period products', icon: 'medkit-outline' },
   { id: 'paper-towels', label: 'Paper towels', icon: 'file-tray-outline' },
   { id: 'hand-dryer', label: 'Hand dryer', icon: 'flash-outline' },
 ];

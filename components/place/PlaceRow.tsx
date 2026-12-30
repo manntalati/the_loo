@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { NeedsLine } from '@/components/needs/NeedsLine';
 import { ScoreTile } from '@/components/ui/ScoreTile';
 import { Txt } from '@/components/ui/Txt';
 import { PLACE_TYPES } from '@/constants/places';
@@ -25,13 +26,15 @@ interface PlaceRowProps {
   /** Position in a ranked list. */
   rank?: number;
   note?: string;
+  /** Says how it does on my needs, for lists people pick a bathroom from. */
+  showNeeds?: boolean;
   /** Replaces the usual tap-through to the bathroom. */
   onPress?: () => void;
   trailing?: ReactNode;
 }
 
 /** One bathroom in any list. Paid placements always carry their label and offer. */
-export function PlaceRow({ bathroom, totals, distanceM, showCity, score, rank, note, onPress, trailing }: PlaceRowProps) {
+export function PlaceRow({ bathroom, totals, distanceM, showCity, score, rank, note, showNeeds, onPress, trailing }: PlaceRowProps) {
   const router = useRouter();
   const { statsFor } = useAppStore();
   const stats = statsFor(bathroom.id, totals && { bathroom, totals });
@@ -67,6 +70,7 @@ export function PlaceRow({ bathroom, totals, distanceM, showCity, score, rank, n
             {facts.join(' · ')}
           </Txt>
         </View>
+        {showNeeds ? <NeedsLine stats={stats} /> : null}
         {note ? (
           <Txt variant="meta" style={styles.note}>
             {note}
@@ -79,7 +83,7 @@ export function PlaceRow({ bathroom, totals, distanceM, showCity, score, rank, n
 }
 
 /** The paid slot at the top of Nearby. Placement is for sale, the score is not. */
-export function PromotedRow({ bathroom, distanceM }: { bathroom: Bathroom; distanceM?: number }) {
+export function PromotedRow({ bathroom, distanceM, showNeeds }: { bathroom: Bathroom; distanceM?: number; showNeeds?: boolean }) {
   const router = useRouter();
   const { statsFor, promotionFor } = useAppStore();
   const promotion = promotionFor(bathroom.id);
@@ -106,6 +110,7 @@ export function PromotedRow({ bathroom, distanceM }: { bathroom: Bathroom; dista
             {promotion.offer}
           </Txt>
         </View>
+        {showNeeds ? <NeedsLine stats={statsFor(bathroom.id)} /> : null}
       </View>
       <ScoreTile score={statsFor(bathroom.id).avgScore} />
     </Pressable>
