@@ -8,8 +8,12 @@ export interface Score {
   amenities: string[];
 }
 
-/** Puts my own ranking together with what everyone else made of a place. */
-export function withMine(others: Totals | undefined, mine: { score: number; amenities: string[] } | null): Score {
+/**
+ * Puts my own ranking together with what everyone else made of a place. Not one that only I
+ * can see: this is what others see too, and it goes in the message when I share a place.
+ */
+export function withMine(others: Totals | undefined, ranked: { score: number; amenities: string[]; onlyMe?: boolean } | null): Score {
+  const mine = ranked?.onlyMe ? null : ranked;
   const count = (others?.count ?? 0) + (mine ? 1 : 0);
   if (count === 0) return { avgScore: null, ratingCount: 0, amenities: [] };
   const tags = { ...others?.tags };

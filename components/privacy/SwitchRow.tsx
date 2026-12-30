@@ -16,7 +16,7 @@ export function SwitchRow({ icon, title, detail, value, onChange }: {
   return (
     <Pressable
       accessibilityRole="switch"
-      accessibilityState={{ checked: value }}
+      aria-checked={value}
       accessibilityLabel={title}
       accessibilityHint={detail}
       onPress={() => onChange(!value)}
@@ -31,7 +31,15 @@ export function SwitchRow({ icon, title, detail, value, onChange }: {
       </View>
       {/* The row is the control. This only shows which way it is. */}
       <View pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        <Switch value={value} trackColor={{ true: Colors.primary, false: Colors.line }} thumbColor={Colors.surface} focusable={false} tabIndex={-1} />
+        <Switch
+          value={value}
+          trackColor={{ true: Colors.primary, false: Colors.line }}
+          thumbColor={Colors.surface}
+          // The web has its own name for the color when it's on.
+          {...{ activeThumbColor: Colors.surface }}
+          focusable={false}
+          tabIndex={-1}
+        />
       </View>
     </Pressable>
   );

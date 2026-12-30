@@ -61,7 +61,7 @@ export default function PrivacyScreen() {
             <LinkRow
               icon="people-outline"
               title="Your followers"
-              detail={followers ? `${followers} already ${followers === 1 ? 'sees' : 'see'} everything. Remove anyone who shouldn't.` : 'Nobody yet'}
+              detail={followers ? `${followers} already ${followers === 1 ? 'sees' : 'see'} your visits. Remove anyone who shouldn't.` : 'Nobody yet'}
               onPress={() => router.push({ pathname: '/connections/[id]', params: { id: meId, tab: 'followers' } })}
             />
           </>
@@ -71,7 +71,7 @@ export default function PrivacyScreen() {
       <Section title="New visits are visible to" hint="You can change this for each visit, before or after you save it.">
         <View accessibilityRole="radiogroup" accessibilityLabel="New visits are visible to" style={styles.choices}>
           <Choice
-            label={me.private ? 'Followers you approved' : 'Friends, followers and anyone with an account'}
+            label={me.private ? 'Followers you approved' : 'Anyone with an account'}
             selected={!privacy.onlyMe}
             onPress={() => void setNewVisitsOnlyMe(false)}
           />
@@ -80,9 +80,9 @@ export default function PrivacyScreen() {
       </Section>
 
       <Section title="What other people never see">
-        <Txt tone="soft">The time of a visit. We only keep the day, so nobody can tell when you were somewhere.</Txt>
+        <Txt tone="soft">The time of a visit. We only keep the day.</Txt>
         <Txt tone="soft">
-          Anything about an "Only me" visit. It isn't in the place's score, your count, or anyone's list.
+          Anything about an "Only me" visit. It isn't in the place's score or the count on your profile.
         </Txt>
         <Txt tone="soft">
           Who you are, if your profile is private and they don't follow you. They get your name, username and photo. Your scores still

@@ -39,7 +39,9 @@ export function hideLocked<T extends Content>(content: T, meId: string): T {
     users: content.users.map((u) =>
       locked.has(u.id) ? { id: u.id, name: u.name, handle: u.handle, city: '', avatarUri: u.avatarUri, color: u.color, private: true } : u,
     ),
-    ratings: content.ratings.filter((r) => !locked.has(r.userId)),
+    ratings: content.ratings
+      .filter((r) => !locked.has(r.userId))
+      .map((r) => (r.withUserIds?.some((id) => locked.has(id)) ? { ...r, withUserIds: r.withUserIds.filter((id) => !locked.has(id)) } : r)),
     rankings: open(content.rankings),
     // They still show up as following me, but not as following anyone else.
     follows: Object.fromEntries(

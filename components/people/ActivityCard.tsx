@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 
 import { ReportButton } from '@/components/people/ReportButton';
+import { OnlyMeMark } from '@/components/privacy/OnlyMeMark';
 import { Avatar } from '@/components/ui/Avatar';
 import { IconButton } from '@/components/ui/Button';
 import { ScoreTile } from '@/components/ui/ScoreTile';
@@ -58,12 +59,7 @@ export function ActivityCard({ rating, onBathroomPage }: { rating: Rating; onBat
               ...(companions.length ? [`with ${joinNames(companions)}`] : []),
               dayAgo(rating.createdAt),
             ].join(' · ')}
-            {rating.onlyMe ? (
-              <>
-                {' · '}
-                <Ionicons name="lock-closed" size={12} color={Colors.inkSoft} accessibilityLabel="Only me" /> Only me
-              </>
-            ) : null}
+            {rating.onlyMe ? <OnlyMeMark /> : null}
           </Txt>
         </Pressable>
         <ScoreTile score={rating.score} size={42} />
