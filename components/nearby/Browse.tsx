@@ -19,16 +19,19 @@ import { usePullToRefresh } from '@/components/ui/refresh';
 import { FEATURED_CITIES } from '@/lib/cities';
 import { plural } from '@/lib/format';
 import { distanceMeters, type LatLng } from '@/lib/geo';
-import { arrange, CLOSE_M, describeMatch, MATCH_HEADING, pickUrgent } from '@/lib/needs';
+import { arrange, CLOSE_M, describeMatch, MATCH_HEADING, urgentOrder } from '@/lib/needs';
 import { isUnconfirmed, spreadPins } from '@/lib/places';
 import type { PlaceType } from '@/lib/types';
 import { useAppStore } from '@/store/AppStore';
 import { useKnownNear, useNeeds } from '@/store/needs';
+import { useFirstUsable } from '@/store/status';
 import { Colors, Radius, Space } from '@/theme';
 
 const NEARBY_RADIUS_M = 40_000;
 /** The urgent pick is the closest place open to anyone that isn't known to be worse than this. */
 const DECENT_SCORE = 5;
+/** How many of those to check for being closed or out of order right now. */
+const URGENT_CHOICES = 20;
 /** More than this and the map is all pins. */
 const MAX_PINS = 100;
 /** Drag the map further than this and it offers to look there. */
@@ -124,9 +127,11 @@ export const Browse = memo(function Browse({
   );
   const promoted = items.find(({ bathroom }) => promotionFor(bathroom.id));
   const selected = items.find(({ bathroom }) => bathroom.id === selectedId);
-  const urgent = pickUrgent(
-    items.filter(({ bathroom, stats }) => bathroom.access === 'public' && !isUnconfirmed(bathroom, stats.ratingCount)),
-    ({ stats }) => (stats.avgScore ?? DECENT_SCORE) >= DECENT_SCORE,
+  const urgent = useFirstUsable(
+    urgentOrder(
+      items.filter(({ bathroom, stats }) => bathroom.access === 'public' && !isUnconfirmed(bathroom, stats.ratingCount)),
+      ({ stats }) => (stats.avgScore ?? DECENT_SCORE) >= DECENT_SCORE,
+    ).slice(0, URGENT_CHOICES),
   );
 
   const toggleFilter = (id: string) =>

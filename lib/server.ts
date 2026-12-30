@@ -2,6 +2,7 @@ import { PLACE_TYPE_IDS } from '@/constants/places';
 import { absorb, type Cache, type Found } from '@/lib/cache';
 import type { LatLng } from '@/lib/geo';
 import { emptyRanking } from '@/lib/ranking';
+import { readStatuses, type StatusKind } from '@/lib/status';
 import { supabase } from '@/lib/supabase';
 import type {
   Bathroom,
@@ -530,3 +531,11 @@ export async function myAnswers(bathroomId: string): Promise<Record<string, bool
 /** `place` is for one straight off the map, which the server may not have yet. */
 export const answerAmenity = (bathroomId: string, amenity: string, has: boolean | null, place?: Bathroom) =>
   call('answer_amenity', { p_bathroom_id: bathroomId, p_amenity: amenity, p_has: has, p_place: place ?? null });
+
+// Live status ----------------------------------------------------------------
+
+/** What these places are like right now, for whoever asks. 300 at a time at most. */
+export const statusFor = async (ids: string[]) => readStatuses(await must(db().rpc('status_for', { p_ids: ids })), Date.now());
+/** Resolves to what the place shows after. */
+export const setStatus = async (bathroomId: string, kind: StatusKind, still: boolean) =>
+  readStatuses(await must(db().rpc('set_status', { p_bathroom_id: bathroomId, p_kind: kind, p_still: still })), Date.now())[bathroomId] ?? [];

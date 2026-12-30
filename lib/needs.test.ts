@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { answerFor, arrange, because, describeMatch, knownNeeds, matchesFirst, matchFor, NO_NEEDS, openFor, pickUrgent, readSaved, recount, settle, withAccount, type Match, type Need, type SavedNeeds } from './needs.ts';
+import { answerFor, arrange, because, describeMatch, knownNeeds, matchesFirst, matchFor, NO_NEEDS, openFor, readSaved, recount, settle, withAccount, urgentOrder, type Match, type Need, type SavedNeeds } from './needs.ts';
 
 const id = 'accessible';
 /** What we'd say, given how many of how many raters ticked it, the answers and the map. */
@@ -98,7 +98,7 @@ test('matches come first and keep whatever order the list had', () => {
 
 test('need to go now takes a close match, and never somewhere known not to have it', () => {
   const place = (name: string, distanceM: number, match: Match | null, score = 8) => ({ name, distanceM, match, score });
-  const pick = (...places: ReturnType<typeof place>[]) => pickUrgent(places, (p) => p.score >= 5)?.name;
+  const pick = (...places: ReturnType<typeof place>[]) => urgentOrder(places, (p) => p.score >= 5)[0]?.name;
   assert.equal(pick(place('near', 50, 'unknown'), place('match', 900, 'all', 4)), 'match');
   assert.equal(pick(place('near', 50, 'unknown'), place('match', 9000, 'all')), 'near');
   assert.equal(pick(place('no', 50, 'none'), place('match', 9000, 'all')), 'match');

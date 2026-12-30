@@ -9,6 +9,7 @@ import type {
   Reactions,
   User,
 } from '@/lib/types';
+import type { StatusVote } from '@/lib/status';
 
 // Demo data so every screen has something in it before there is a backend.
 // People, ratings, promotions and door codes are all invented. Codes and
@@ -221,4 +222,14 @@ export const seedPromotions = (): Promotion[] => [
     startsAt: daysAgo(4), endsAt: daysAgo(-26), views: 0, directions: 0, offersShown: 0 },
   { id: 'p-juniper', bathroomId: 'b-juniper', headline: 'Stop in, then stay for a drink', offer: 'Free snack at the lobby bar', createdBy: 'u-business-demo',
     startsAt: daysAgo(2), endsAt: daysAgo(-12), views: 0, directions: 0, offersShown: 0 },
+];
+
+const minutesAgo = (minutes: number) => Date.now() - minutes * 60_000;
+
+/** What a few places are like right now. Only on made-up venues, like the codes. */
+export const seedStatus = (): StatusVote[] => [
+  { bathroomId: 'b-kernel', kind: 'line', userId: 'u-priya', still: true, at: minutesAgo(12) },
+  { bathroomId: 'b-secondcup', kind: 'broken', userId: 'u-alex', still: true, at: minutesAgo(130) },
+  { bathroomId: 'b-secondcup', kind: 'broken', userId: 'u-priya', still: true, at: minutesAgo(40) },
+  { bathroomId: 'b-lakeline', kind: 'paper', userId: 'u-theo', still: true, at: minutesAgo(25) },
 ];

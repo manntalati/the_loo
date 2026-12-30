@@ -8,6 +8,8 @@ import { NeedsCard } from '@/components/needs/NeedsCard';
 import { CodeCard } from '@/components/place/CodeCard';
 import { OfferCard } from '@/components/place/OfferCard';
 import { GuideCard } from '@/components/guide/GuideCard';
+import { ReportStatus } from '@/components/status/ReportStatus';
+import { StatusBanner } from '@/components/status/StatusBanner';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { ConfirmRow } from '@/components/ui/Confirm';
@@ -96,6 +98,8 @@ export default function BathroomScreen() {
           </Txt>
         </View>
 
+        <StatusBanner id={id} />
+
         <View style={styles.scores}>
           <ScoreColumn label="Everyone" detail={plural(stats.ratingCount, 'ranking')} score={stats.avgScore} />
           <ScoreColumn
@@ -116,6 +120,8 @@ export default function BathroomScreen() {
             style={styles.flex}
           />
         </View>
+
+        <ReportStatus id={id} />
 
         {promotion ? <OfferCard promotion={promotion} /> : null}
 

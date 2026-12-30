@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { NeedsLine } from '@/components/needs/NeedsLine';
+import { StatusNote } from '@/components/status/StatusNote';
 import { ScoreTile } from '@/components/ui/ScoreTile';
 import { Txt } from '@/components/ui/Txt';
 import { PLACE_TYPES } from '@/constants/places';
@@ -71,6 +72,7 @@ export function PlaceRow({ bathroom, totals, distanceM, showCity, score, rank, n
           </Txt>
         </View>
         {showNeeds ? <NeedsLine stats={stats} /> : null}
+        <StatusNote id={bathroom.id} />
         {note ? (
           <Txt variant="meta" style={styles.note}>
             {note}
@@ -111,6 +113,7 @@ export function PromotedRow({ bathroom, distanceM, showNeeds }: { bathroom: Bath
           </Txt>
         </View>
         {showNeeds ? <NeedsLine stats={statsFor(bathroom.id)} /> : null}
+        <StatusNote id={bathroom.id} />
       </View>
       <ScoreTile score={statsFor(bathroom.id).avgScore} />
     </Pressable>

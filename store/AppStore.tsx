@@ -35,6 +35,7 @@ import { isMapPlace } from '@/lib/restrooms';
 import { mergePlaces } from '@/lib/places';
 import { totalsFrom, withMine, type Score } from '@/lib/totals';
 import { hideContent } from '@/lib/visibility';
+import { resetDemoStatus } from '@/lib/statusDemo';
 import { supabase } from '@/lib/supabase';
 import type {
   Bathroom,
@@ -121,6 +122,8 @@ const PROBLEMS: Record<string, string> = {
   // The database refused: the thing is gone or hidden, or the account can't do this.
   '42501': "You can't do that. It may have been taken down.",
   P0002: "That's already gone.",
+  PT409: 'Other people just said this is fine. Try again later.',
+  PT429: "You've reported a lot of places today. Try again later.",
   '55006': "Other people have used this place, so it can't be deleted now.",
 };
 const problemText = (error: unknown) =>
@@ -565,7 +568,10 @@ function useStoreValue() {
         );
       },
       skipOnboarding: () => replace({ ...latest.current, onboarded: true }),
-      resetDemo: () => replace({ ...demoState(), onboarded: true }),
+      resetDemo: () => {
+        resetDemoStatus();
+        replace({ ...demoState(), onboarded: true });
+      },
 
       addMapPlaces: (places: Bathroom[]) => {
         const known = new Set(places.map((p) => p.id));
@@ -814,6 +820,12 @@ function useStoreValue() {
           }),
           () => server.voteCode(codeId, worked),
         ),
+
+      /** What a place is like right now isn't kept here: see store/status.ts. This saves it like any other change. */
+      saveStatus: (bathroomId: string, save: () => Promise<unknown>) => {
+        keep([bathroomId]);
+        return commit(() => ({}), save);
+      },
 
       /** With a server, a claim waits for approval. The demo approves it on the spot. */
       claimPlace: (bathroomId: string) => {

@@ -129,14 +129,13 @@ export function matchesFirst<T>(results: T[], needs: readonly Need[], has: (resu
 export const CLOSE_M = 3000;
 
 /**
- * Where to send someone who has to go now: a close place with everything they need, even a
- * poor one, or else the closest decent one that might. Never one known not to.
+ * Where to send someone who has to go now, best first: close places with everything they
+ * need, even poor ones, then the closest decent ones that might. Never one known not to.
  */
-export function pickUrgent<T extends { match: Match | null; distanceM: number }>(places: T[], decent: (place: T) => boolean): T | undefined {
+export function urgentOrder<T extends { match: Match | null; distanceM: number }>(places: T[], decent: (place: T) => boolean): T[] {
   const closest = [...places].sort((a, b) => a.distanceM - b.distanceM);
-  const match = closest.find((p) => p.match === 'all');
-  if (match && match.distanceM <= CLOSE_M) return match;
-  return closest.find((p) => p.match !== 'none' && decent(p)) ?? match;
+  const matches = closest.filter((p) => p.match === 'all');
+  return [...new Set([...matches.filter((p) => p.distanceM <= CLOSE_M), ...closest.filter((p) => p.match !== 'none' && decent(p)), ...matches])];
 }
 
 /** One line on how a bathroom does on my needs. */
