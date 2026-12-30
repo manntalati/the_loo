@@ -2,38 +2,12 @@
 // Uses the same public key the app does, so passing here means the rules hold for
 // anyone who takes the key out of the app.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { before, test } from 'node:test';
 
-import { createClient } from '@supabase/supabase-js';
-
 import { BUCKETS, scoreAt, scoresOf } from '../../lib/ranking.ts';
+import { admin, guest, member, must, refused, run } from './helpers.mjs';
 
-const env = JSON.parse(
-  execFileSync('npx', ['supabase', 'status', '-o', 'json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }),
-);
-const client = (key) => createClient(env.API_URL, key, { auth: { persistSession: false, autoRefreshToken: false } });
-const admin = client(env.SERVICE_ROLE_KEY ?? env.SECRET_KEY);
-const guest = client(env.ANON_KEY ?? env.PUBLISHABLE_KEY);
-
-const run = randomUUID().slice(0, 6);
-const must = ({ data, error }) => {
-  assert.equal(error, null, error?.message);
-  return data;
-};
-const refused = ({ data, error }, what) => {
-  const empty = data == null || (Array.isArray(data) && data.length === 0);
-  assert.ok(error != null || empty, `${what} should be refused, got ${JSON.stringify(data)}`);
-  return error;
-};
-
-async function member(name) {
-  const api = client(env.ANON_KEY ?? env.PUBLISHABLE_KEY);
-  const { user } = must(await api.auth.signUp({ email: `${name}-${run}@example.com`, password: 'correct horse 9' }));
-  must(await api.from('profiles').insert({ id: user.id, name, handle: `${name}_${run}`, city: 'Champaign' }));
-  return { api, id: user.id };
-}
 const rank = (who, bathroomId, bucket, index, extra = {}) =>
   who.api.rpc('rank_bathroom', {
     p_id: randomUUID(), p_bathroom_id: bathroomId, p_bucket: bucket, p_index: index,

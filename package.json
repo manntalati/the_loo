@@ -8,7 +8,7 @@
     "phone": "expo start --tunnel",
     "ios": "expo start --ios",
     "android": "expo start --android",
-    "test:server": "node --test supabase/tests/server.test.mjs",
+    "test:server": "node --test \"supabase/tests/*.test.mjs\"",
     "typecheck": "tsc --noEmit",
     "web": "expo start --web",
     "test": "node --test \"lib/**/*.test.ts\" \"theme/**/*.test.ts\"",
