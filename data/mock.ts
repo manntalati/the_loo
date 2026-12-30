@@ -1,3 +1,5 @@
+import { localDay } from '../lib/days.ts';
+import { rankingsFrom, visitScore } from '../lib/ranking.ts';
 import type {
   Bathroom,
   Comment,
@@ -8,7 +10,7 @@ import type {
   Rating,
   Reactions,
   User,
-} from '@/lib/types';
+} from '../lib/types.ts';
 
 // Demo data so every screen has something in it before there is a backend.
 // People, ratings, promotions and door codes are all invented. Codes and
@@ -63,21 +65,12 @@ const BATHROOMS: BathroomSeed[] = [
 export const seedBathrooms = (): Bathroom[] =>
   BATHROOMS.map((b, i) => ({ ...b, createdBy: 'u-alex', createdAt: daysAgo(240 - i) }));
 
-/** Ordered best to worst within each bucket. Every id here has a rating below. */
-export const seedRankings = (): Record<string, Ranking> => ({
-  [ME]: { liked: ['b-grainger', 'b-krannert', 'b-washington'], fine: ['b-arc', 'b-union'], disliked: ['b-starbucks'] },
-  'u-alex': { liked: ['b-krannert', 'b-prairie', 'b-union'], fine: ['b-secondcup', 'b-starbucks'], disliked: ['b-foellinger'] },
-  'u-priya': { liked: ['b-eceb', 'b-grainger', 'b-kernel', 'b-krannert'], fine: ['b-target', 'b-union'], disliked: [] },
-  'u-jordan': { liked: ['b-juniper', 'b-krannert', 'b-culturalcenter', 'b-washington'], fine: ['b-union', 'b-arc'], disliked: ['b-lakeline', 'b-unionstation'] },
-  'u-sam': { liked: ['b-bryant', 'b-nypl'], fine: ['b-corner'], disliked: ['b-grandcentral'] },
-  'u-mei': { liked: ['b-fogline', 'b-sfmain'], fine: ['b-ferry'], disliked: [] },
-  'u-theo': { liked: ['b-culturalcenter', 'b-juniper'], fine: ['b-washington', 'b-lakeline'], disliked: ['b-unionstation'] },
-});
-
 type RatingSeed = [
   bathroomId: string,
   userId: string,
   daysAgo: number,
+  /** Cleanliness, supplies, smell and privacy, 1 to 5 each. */
+  taps: string,
   amenities: string[],
   conditions: string[],
   caption?: string,
@@ -85,57 +78,77 @@ type RatingSeed = [
 ];
 
 const RATINGS: RatingSeed[] = [
-  ['b-prairie', 'u-alex', 0.1, ['paper-towels', 'changing-table', 'accessible'], ['spotless', 'stocked'], 'A gas station bathroom with fresh flowers. I bought a coffee out of respect.'],
-  ['b-kernel', 'u-priya', 0.6, ['single-occupancy', 'gender-neutral', 'plush-tp'], ['smells-great', 'no-line'], 'Good soap. Suspiciously good soap.'],
-  ['b-juniper', 'u-jordan', 1.2, ['plush-tp', 'single-occupancy', 'accessible'], ['spotless', 'smells-great'], 'Rolled cloth towels. Nobody asked if I was a guest.', ['u-theo']],
-  ['b-secondcup', 'u-alex', 2, ['hand-dryer'], ['stocked'], 'Steep stairs, decent payoff.'],
-  ['b-bryant', 'u-sam', 2.4, ['changing-table', 'accessible', 'paper-towels'], ['spotless', 'long-line'], 'There is an attendant and classical music. The line moves fast.'],
-  ['b-krannert', ME, 3, ['plush-tp', 'accessible'], ['spotless'], 'Go at intermission minus five.'],
-  ['b-fogline', 'u-mei', 3.5, ['bidet', 'single-occupancy', 'gender-neutral'], ['spotless'], 'Heated seat. Heated. Seat.'],
-  ['b-culturalcenter', 'u-theo', 4, ['accessible', 'paper-towels'], ['no-line'], 'See the Tiffany dome after.'],
-  ['b-eceb', 'u-priya', 5, ['gender-neutral', 'paper-towels'], ['spotless', 'no-line'], 'New building perks. Motion-sensor everything.'],
-  ['b-union', 'u-alex', 6, ['accessible', 'hand-dryer', 'changing-table'], ['stocked'], 'Reliable but busy between classes.'],
-  ['b-culturalcenter', 'u-jordan', 7, ['accessible', 'paper-towels'], ['stocked']],
-  ['b-grainger', 'u-priya', 8, ['plush-tp', 'paper-towels'], ['spotless', 'stocked'], 'The hidden gem of engineering campus.'],
-  ['b-washington', 'u-theo', 9, ['accessible', 'hand-dryer'], ['no-line']],
-  ['b-washington', ME, 10, ['accessible', 'hand-dryer'], ['no-line', 'stocked'], 'Third floor is empty before noon.'],
-  ['b-krannert', 'u-jordan', 12, ['plush-tp', 'single-occupancy', 'accessible'], ['spotless', 'smells-great'], 'Marble sinks. Applause outside, applause inside.'],
-  ['b-lakeline', 'u-jordan', 13, [], ['messy', 'broken-lock'], 'Hold the door with your foot.'],
-  ['b-nypl', 'u-sam', 14, ['accessible', 'changing-table'], ['stocked']],
-  ['b-grainger', ME, 15, ['plush-tp', 'paper-towels', 'accessible'], ['spotless', 'no-line'], 'Silent, spotless, empty during lecture hours.'],
-  ['b-target', 'u-priya', 16, ['changing-table', 'accessible', 'hand-dryer'], ['stocked'], 'Standard Target. You know exactly what you are getting.'],
-  ['b-juniper', 'u-theo', 17, ['plush-tp', 'single-occupancy'], ['spotless']],
-  ['b-arc', ME, 18, ['accessible', 'hand-dryer', 'gender-neutral'], ['stocked', 'no-line'], 'Post-workout essential.'],
-  ['b-foellinger', 'u-alex', 19, [], ['long-line', 'out-of-tp'], 'Century-old building, century-old plumbing.'],
-  ['b-union', ME, 20, ['accessible', 'hand-dryer'], ['long-line']],
-  ['b-starbucks', ME, 21, ['single-occupancy'], ['messy', 'long-line'], 'Fine in a pinch if you already bought a drink.'],
-  ['b-krannert', 'u-alex', 22, ['plush-tp', 'accessible'], ['spotless']],
-  ['b-starbucks', 'u-alex', 23, ['single-occupancy'], ['out-of-tp']],
-  ['b-corner', 'u-sam', 24, ['single-occupancy'], ['stocked']],
-  ['b-sfmain', 'u-mei', 25, ['accessible', 'paper-towels'], ['no-line']],
-  ['b-ferry', 'u-mei', 26, ['accessible', 'changing-table'], ['long-line']],
-  ['b-krannert', 'u-priya', 27, ['plush-tp', 'accessible'], ['stocked']],
-  ['b-union', 'u-priya', 28, ['accessible', 'hand-dryer'], ['long-line']],
-  ['b-union', 'u-jordan', 29, ['accessible', 'hand-dryer'], ['long-line']],
-  ['b-arc', 'u-jordan', 30, ['hand-dryer'], ['messy'], 'Depends on the hour. Avoid 5 to 7pm.'],
-  ['b-washington', 'u-jordan', 31, ['accessible'], ['stocked']],
-  ['b-unionstation', 'u-jordan', 32, ['accessible'], ['long-line', 'smelly']],
-  ['b-unionstation', 'u-theo', 33, ['accessible'], ['long-line']],
-  ['b-lakeline', 'u-theo', 34, [], ['stocked']],
-  ['b-grandcentral', 'u-sam', 35, ['accessible'], ['long-line', 'smelly'], 'Only if you truly cannot make it to the library.'],
+  ['b-prairie', 'u-alex', 0.1, '5553', ['paper-towels', 'changing-table', 'accessible'], ['spotless', 'stocked'], 'A gas station bathroom with fresh flowers. I bought a coffee out of respect.'],
+  ['b-kernel', 'u-priya', 0.6, '5453', ['single-occupancy', 'gender-neutral', 'plush-tp'], ['smells-great', 'no-line'], 'Good soap. Suspiciously good soap.'],
+  ['b-juniper', 'u-jordan', 1.2, '5555', ['plush-tp', 'single-occupancy', 'accessible'], ['spotless', 'smells-great'], 'Rolled cloth towels. Nobody asked if I was a guest.', ['u-theo']],
+  ['b-secondcup', 'u-alex', 2, '3443', ['hand-dryer'], ['stocked'], 'Steep stairs, decent payoff.'],
+  ['b-bryant', 'u-sam', 2.4, '5544', ['changing-table', 'accessible', 'paper-towels'], ['spotless', 'long-line'], 'There is an attendant and classical music. The line moves fast.'],
+  ['b-krannert', ME, 3, '5454', ['plush-tp', 'accessible'], ['spotless'], 'Go at intermission minus five.'],
+  ['b-fogline', 'u-mei', 3.5, '5555', ['bidet', 'single-occupancy', 'gender-neutral'], ['spotless'], 'Heated seat. Heated. Seat.'],
+  ['b-culturalcenter', 'u-theo', 4, '5454', ['accessible', 'paper-towels'], ['no-line'], 'See the Tiffany dome after.'],
+  ['b-eceb', 'u-priya', 5, '5555', ['gender-neutral', 'paper-towels'], ['spotless', 'no-line'], 'New building perks. Motion-sensor everything.'],
+  ['b-union', 'u-alex', 6, '4443', ['accessible', 'hand-dryer', 'changing-table'], ['stocked'], 'Reliable but busy between classes.'],
+  ['b-culturalcenter', 'u-jordan', 7, '5444', ['accessible', 'paper-towels'], ['stocked']],
+  ['b-grainger', 'u-priya', 8, '5554', ['plush-tp', 'paper-towels'], ['spotless', 'stocked'], 'The hidden gem of engineering campus.'],
+  ['b-washington', 'u-theo', 9, '3433', ['accessible', 'hand-dryer'], ['no-line']],
+  ['b-washington', ME, 10, '4445', ['accessible', 'hand-dryer'], ['no-line', 'stocked'], 'Third floor is empty before noon.'],
+  ['b-krannert', 'u-jordan', 12, '5554', ['plush-tp', 'single-occupancy', 'accessible'], ['spotless', 'smells-great'], 'Marble sinks. Applause outside, applause inside.'],
+  ['b-lakeline', 'u-jordan', 13, '2221', [], ['messy', 'broken-lock'], 'Hold the door with your foot.'],
+  ['b-nypl', 'u-sam', 14, '4445', ['accessible', 'changing-table'], ['stocked']],
+  ['b-grainger', ME, 15, '5545', ['plush-tp', 'paper-towels', 'accessible'], ['spotless', 'no-line'], 'Silent, spotless, empty during lecture hours.'],
+  ['b-target', 'u-priya', 16, '4343', ['changing-table', 'accessible', 'hand-dryer'], ['stocked'], 'Standard Target. You know exactly what you are getting.'],
+  ['b-juniper', 'u-theo', 17, '5444', ['plush-tp', 'single-occupancy'], ['spotless']],
+  ['b-arc', ME, 18, '4343', ['accessible', 'hand-dryer', 'gender-neutral'], ['stocked', 'no-line'], 'Post-workout essential.'],
+  ['b-foellinger', 'u-alex', 19, '2122', [], ['long-line', 'out-of-tp'], 'Century-old building, century-old plumbing.'],
+  ['b-union', ME, 20, '4332', ['accessible', 'hand-dryer'], ['long-line']],
+  ['b-starbucks', ME, 21, '2222', ['single-occupancy'], ['messy', 'long-line'], 'Fine in a pinch if you already bought a drink.'],
+  ['b-krannert', 'u-alex', 22, '5545', ['plush-tp', 'accessible'], ['spotless']],
+  ['b-starbucks', 'u-alex', 23, '3323', ['single-occupancy'], ['out-of-tp']],
+  ['b-corner', 'u-sam', 24, '4333', ['single-occupancy'], ['stocked']],
+  ['b-sfmain', 'u-mei', 25, '4444', ['accessible', 'paper-towels'], ['no-line']],
+  ['b-ferry', 'u-mei', 26, '3333', ['accessible', 'changing-table'], ['long-line']],
+  ['b-krannert', 'u-priya', 27, '4444', ['plush-tp', 'accessible'], ['stocked']],
+  ['b-union', 'u-priya', 28, '3333', ['accessible', 'hand-dryer'], ['long-line']],
+  ['b-union', 'u-jordan', 29, '3343', ['accessible', 'hand-dryer'], ['long-line']],
+  ['b-arc', 'u-jordan', 30, '3332', ['hand-dryer'], ['messy'], 'Depends on the hour. Avoid 5 to 7pm.'],
+  ['b-washington', 'u-jordan', 31, '4444', ['accessible'], ['stocked']],
+  ['b-unionstation', 'u-jordan', 32, '1212', ['accessible'], ['long-line', 'smelly']],
+  ['b-unionstation', 'u-theo', 33, '2222', ['accessible'], ['long-line']],
+  ['b-lakeline', 'u-theo', 34, '3332', [], ['stocked']],
+  ['b-grandcentral', 'u-sam', 35, '2112', ['accessible'], ['long-line', 'smelly'], 'Only if you truly cannot make it to the library.'],
+  // Earlier visits to some of the same places.
+  ['b-prairie', 'u-alex', 41, '5443', ['paper-towels', 'changing-table'], ['stocked'], 'Better than the one at my apartment.'],
+  ['b-prairie', 'u-alex', 190, '4343', ['paper-towels'], []],
+  ['b-kernel', 'u-priya', 64, '4443', ['single-occupancy', 'gender-neutral'], ['no-line']],
+  ['b-union', 'u-alex', 75, '3432', ['accessible', 'hand-dryer'], ['long-line'], 'Avoid passing period.'],
+  ['b-grainger', ME, 118, '4454', ['plush-tp', 'accessible'], ['no-line'], 'Quiet, even during finals.'],
+  ['b-grainger', ME, 296, '3435', ['plush-tp'], ['messy'], 'Someone had a rough night before the exam.'],
+  ['b-union', ME, 160, '4443', ['accessible', 'hand-dryer'], ['stocked']],
 ];
 
 export const seedRatings = (): Rating[] =>
-  RATINGS.map(([bathroomId, userId, days, amenities, conditions, caption, withUserIds]) => ({
-    id: `r-${bathroomId}-${userId}`,
-    bathroomId,
-    userId,
-    amenities,
-    conditions,
-    caption,
-    withUserIds,
-    createdAt: daysAgo(days),
-  }));
+  RATINGS.map(([bathroomId, userId, days, taps, amenities, conditions, caption, withUserIds], i) => {
+    const [clean, supplies, smell, privacy] = [...taps].map(Number);
+    const visits = RATINGS.filter(([b, u]) => b === bathroomId && u === userId);
+    const createdAt = daysAgo(days);
+    return {
+      // The newest one there keeps the plain id. The comments and likes below use it.
+      id: RATINGS.findIndex(([b, u]) => b === bathroomId && u === userId) === i ? `r-${bathroomId}-${userId}` : `r-${bathroomId}-${userId}-${days}`,
+      bathroomId,
+      userId,
+      day: localDay(new Date(createdAt)),
+      taps: { clean, supplies, smell, privacy },
+      score: visitScore({ clean, supplies, smell, privacy }),
+      nth: visits.filter(([, , ago]) => ago >= days).length,
+      amenities,
+      conditions,
+      caption,
+      withUserIds,
+      createdAt,
+    };
+  });
+
+export const seedRankings = (): Record<string, Ranking> => rankingsFrom(seedRatings());
 
 export const seedFollows = (): Record<string, string[]> => ({
   [ME]: ['u-alex', 'u-priya', 'u-jordan'],

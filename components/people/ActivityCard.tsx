@@ -8,16 +8,16 @@ import { IconButton } from '@/components/ui/Button';
 import { ScoreTile } from '@/components/ui/ScoreTile';
 import { Txt } from '@/components/ui/Txt';
 import { conditionById } from '@/constants/tags';
-import { joinNames } from '@/lib/format';
+import { joinNames, ordinal } from '@/lib/format';
 import { dayAgo } from '@/lib/privacy';
 import type { Rating } from '@/lib/types';
 import { useAppStore } from '@/store/AppStore';
 import { Colors, Radius, Space } from '@/theme';
 
-/** One person's visit: who, where, the score it earned, and what they said. */
+/** One person's visit: who, where, what they gave it that day, and what they said. */
 export function ActivityCard({ rating, onBathroomPage }: { rating: Rating; onBathroomPage?: boolean }) {
   const router = useRouter();
-  const { meId, user, bathroom, scoreOf, reactionsTo, wantToGo, toggleLike, toggleWantToGo } = useAppStore();
+  const { meId, user, bathroom, reactionsTo, wantToGo, toggleLike, toggleWantToGo } = useAppStore();
   const person = user(rating.userId);
   const place = bathroom(rating.bathroomId);
   if (!person || !place) return null;
@@ -48,12 +48,13 @@ export function ActivityCard({ rating, onBathroomPage }: { rating: Rating; onBat
             <Txt variant="strong">{mine ? 'You' : person.name}</Txt>
           ) : (
             <Txt>
-              <Txt variant="strong">{mine ? 'You' : person.name}</Txt> ranked <Txt variant="strong">{place.venue}</Txt>
+              <Txt variant="strong">{mine ? 'You' : person.name}</Txt> {rating.nth > 1 ? 'went back to' : 'went to'} <Txt variant="strong">{place.venue}</Txt>
             </Txt>
           )}
           <Txt variant="meta" tone="faint">
             {[
               ...(onBathroomPage ? [] : [place.city]),
+              ...(rating.nth > 1 ? [`${ordinal(rating.nth)} visit`] : []),
               ...(companions.length ? [`with ${joinNames(companions)}`] : []),
               dayAgo(rating.createdAt),
             ].join(' · ')}
@@ -65,7 +66,7 @@ export function ActivityCard({ rating, onBathroomPage }: { rating: Rating; onBat
             ) : null}
           </Txt>
         </Pressable>
-        <ScoreTile score={scoreOf(person.id, place.id)} size={42} />
+        <ScoreTile score={rating.score} size={42} />
       </View>
 
       <View style={styles.indent}>

@@ -1,3 +1,4 @@
+import { placeIn, rankedFrom } from '@/lib/ranking';
 import * as server from '@/lib/server';
 import type { ServerState } from '@/lib/server';
 
@@ -33,7 +34,15 @@ export function privacyActions(commit: Commit, latest: { current: State }) {
       commit((s) => ({ privacy: { ...s.privacy, onlyMe } }), () => server.setNewVisitsOnlyMe(me(), onlyMe)),
     setVisitOnlyMe: (id: string, onlyMe: boolean) =>
       commit(
-        (s) => ({ ratings: s.ratings.map((r) => (r.id === id ? { ...r, onlyMe: onlyMe || undefined } : r)) }),
+        (s) => {
+          const ratings = s.ratings.map((r) => (r.id === id ? { ...r, onlyMe: onlyMe || undefined } : r));
+          const visit = ratings.find((r) => r.id === id);
+          const here = ratings.filter((r) => r.userId === visit?.userId && r.bathroomId === visit.bathroomId);
+          const list = s.rankings[me()] ?? [];
+          // With some of them not on this phone, the answer has to come from the server.
+          if (list.find((r) => r.id === visit?.bathroomId)?.visits !== here.length) return { ratings };
+          return { ratings, rankings: { ...s.rankings, [me()]: placeIn(list, rankedFrom(here)!) } };
+        },
         () => server.setVisitOnlyMe(id, onlyMe),
         // The place's score, and so where it is on my list, may leave this visit out now.
         { reload: true },

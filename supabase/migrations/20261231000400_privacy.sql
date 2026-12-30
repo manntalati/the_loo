@@ -79,10 +79,6 @@ alter policy "members read likes" on public.likes using (user_id = (select auth.
   user_id not in (select private.hidden_users()) and exists (select 1 from public.visits v where v.id = rating_id)));
 alter policy "members read comments" on public.comments using (user_id = (select auth.uid()) or (
   user_id not in (select private.hidden_users()) and exists (select 1 from public.visits v where v.id = rating_id)));
-alter policy "like as yourself" on public.likes
-  with check (user_id = (select auth.uid()) and exists (select 1 from public.visits v where v.id = rating_id));
-alter policy "comment as yourself" on public.comments
-  with check (user_id = (select auth.uid()) and exists (select 1 from public.visits v where v.id = rating_id));
 
 -- I see who follows me even if their profile is locked. "follow as yourself" needs no change:
 -- it asks for a profile you can read, so nobody can follow a private one directly.
