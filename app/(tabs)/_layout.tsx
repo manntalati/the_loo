@@ -4,7 +4,9 @@ import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SignInPrompt } from '@/components/account/SignInPrompt';
+import { UnreadDot } from '@/components/notifications/Bell';
 import { useAppStore } from '@/store/AppStore';
+import { useKeepUnread, useUnread } from '@/store/notifications';
 import { Colors, Font } from '@/theme';
 
 const icon = (name: 'map' | 'people' | 'grid' | 'person', size: number) =>
@@ -16,6 +18,8 @@ export default function TabLayout() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { onboarded, signedIn, needsProfile } = useAppStore();
+  useKeepUnread();
+  const unread = useUnread();
   if (!onboarded) return <Redirect href="/welcome" />;
   if (needsProfile) return <Redirect href="/finish-profile" />;
   return (
@@ -47,7 +51,8 @@ export default function TabLayout() {
         name="feed"
         options={{
           title: 'Friends',
-          tabBarIcon: icon('people', 24),
+          tabBarIcon: (tab) => <UnreadDot>{icon('people', 24)(tab)}</UnreadDot>,
+          tabBarAccessibilityLabel: unread ? 'Friends, new notifications' : 'Friends',
         }}
       />
       <Tabs.Screen

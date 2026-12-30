@@ -9,6 +9,7 @@ import { PLUS_PRICE } from '@/lib/billing';
 import { goHome } from '@/lib/navigation';
 import { useAppStore } from '@/store/AppStore';
 import { useNeeds } from '@/store/needs';
+import { resetDemoNotifications } from '@/store/notifications';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -37,6 +38,8 @@ export default function SettingsScreen() {
         <LinkRow icon="storefront-outline" title="For businesses" detail="Promote your bathroom" onPress={() => router.push('/business')} />
         <Divider />
         <LinkRow icon="ban-outline" title="Blocked people" detail={blocked.length ? String(blocked.length) : 'Nobody'} onPress={() => router.push('/blocked')} />
+        <Divider />
+        <LinkRow icon="notifications-outline" title="Notifications" detail="Choose what you hear about" onPress={() => router.push('/notifications/settings')} />
         {isModerator ? (
           <>
             <Divider />
@@ -92,6 +95,7 @@ function ResetDemo() {
       onYes={() => {
         resetDemo();
         forgetNeeds();
+        resetDemoNotifications();
         router.back();
       }}
     />
