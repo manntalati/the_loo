@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { rankingsFrom } from './ranking.ts';
 import { hideContent } from './visibility.ts';
 
-const rating = (id: string, userId: string) => ({ id, userId, bathroomId: 'b', amenities: [], conditions: [], createdAt: '' });
-const ranking = { liked: ['b'], fine: [], disliked: [] };
+const rating = (id: string, userId: string) => ({ id, userId, bathroomId: 'b', day: '2026-06-01', score: 5, nth: 1, amenities: [], conditions: [], createdAt: '' });
+const ranking = rankingsFrom([rating('r', 'x')]).x;
 const content = {
   users: ['me', 'pal', 'pest'].map((id) => ({ id, name: id, handle: id, city: 'X' })),
   ratings: [rating('r-pal', 'pal'), rating('r-pest', 'pest')],

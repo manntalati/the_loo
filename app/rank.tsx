@@ -1,42 +1,48 @@
-import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Image, Pressable, StyleSheet, View } from 'react-native';
 
 import { NewPlaceForm, type PlaceDraft } from '@/components/rank/NewPlaceForm';
+import { TapRow } from '@/components/rank/TapRow';
 import { PlaceRow } from '@/components/place/PlaceRow';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Field } from '@/components/ui/Field';
 import { Divider, LinkRow, Screen, Section } from '@/components/ui/Layout';
+import { Nothing } from '@/components/ui/Loading';
 import { ScoreTile } from '@/components/ui/ScoreTile';
 import { Txt } from '@/components/ui/Txt';
 import { useBathroomsNear, usePlaceSearch } from '@/components/map/useMapPlaces';
-import { BUCKET_LABEL } from '@/constants/places';
 import { AMENITY_TAGS, CONDITION_TAGS } from '@/constants/tags';
+import { TAPS } from '@/constants/taps';
 import { nearestCity, startingPoint } from '@/lib/cities';
-import { plural } from '@/lib/format';
+import { localDay } from '@/lib/days';
+import { formatScore, ordinal, plural } from '@/lib/format';
 import { distanceMeters } from '@/lib/geo';
 import { choosePhoto, UNREADABLE_PHOTO } from '@/lib/photo';
 import { likelySame } from '@/lib/places';
-import { BUCKETS, answerSearch, flatten, nextOpponent, startSearch, type Answer, type Search } from '@/lib/ranking';
-import type { Bathroom, Bucket } from '@/lib/types';
+import { TAP_KEYS, answerSearch, flatten, nextOpponent, startSearch, tiesWith, type Answer, type Search } from '@/lib/ranking';
+import type { Bathroom, Taps } from '@/lib/types';
 import { cityAt } from '@/lib/area';
-import { useAppStore } from '@/store/AppStore';
-import { useBathrooms } from '@/store/views';
+import { useAppStore, type VisitDraft } from '@/store/AppStore';
+import { useBathroomPage, useBathrooms } from '@/store/views';
 import { useLocation } from '@/store/LocationContext';
-import { Colors, Radius, Space, scoreTone } from '@/theme';
+import { Colors, Radius, Space } from '@/theme';
 
 type Step = 'pick' | 'new' | 'visit' | 'compare' | 'done';
 
-const BUCKET_COLOR: Record<Bucket, string> = {
-  liked: scoreTone(9).fill,
-  fine: scoreTone(5).fill,
-  disliked: scoreTone(1).fill,
-};
+/** What someone says about a visit. */
+interface VisitForm {
+  taps: Partial<Taps>;
+  amenities: string[];
+  conditions: string[];
+  caption: string;
+  photoUri?: string;
+  withIds: string[];
+}
 
-/** Pick a place, say how it was, answer a few head-to-heads, get a score. */
+/** Pick a place, say how it was in four taps, get a score. */
 export default function RankScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{
@@ -45,7 +51,7 @@ export default function RankScreen() {
     add?: string;
   }>();
   const store = useAppStore();
-  const { bathrooms, me, rank, addBathroom, rankingOf, scoreOf } = store;
+  const { bathrooms, me, addBathroom, rankingOf, scoreOf } = store;
   const { location } = useLocation();
   const origin = startingPoint(location, me.city);
 
@@ -73,20 +79,31 @@ export default function RankScreen() {
     // Only on the way in. After that the pin may be anywhere.
   }, []);
 
-  const previous = params.bathroomId ? store.ratingBy(store.meId, params.bathroomId) : undefined;
-  const [bucket, setBucket] = useState<Bucket | null>(null);
-  const [amenities, setAmenities] = useState<string[]>(previous?.amenities ?? []);
-  const [conditions, setConditions] = useState<string[]>([]);
-  const [caption, setCaption] = useState(previous?.caption ?? '');
-  const [photoUri, setPhotoUri] = useState<string | undefined>(previous?.photoUri);
+  // A second visit on the same day changes the first, so start from what it said.
+  const beenToday = place != null && step === 'visit' && store.myPlace(place.id)?.lastDay === localDay();
+  const { mine: here, ...earlier } = useBathroomPage(beenToday ? place.id : '');
+  const today = beenToday ? here.find((v) => v.day === localDay()) : undefined;
+  const [changes, setChanges] = useState<Partial<VisitForm>>({});
+  const form: VisitForm = {
+    taps: today?.taps ?? {},
+    // What a place has rarely changes, so it's as I last left it.
+    amenities: today?.amenities ?? (place && store.myPlace(place.id)?.amenities) ?? [],
+    conditions: today?.conditions ?? [],
+    caption: today?.caption ?? '',
+    photoUri: today?.photoUri,
+    withIds: today?.withUserIds ?? [],
+    ...changes,
+  };
+  const { taps, amenities, conditions, photoUri, withIds } = form;
+  const change = (some: Partial<VisitForm>) => setChanges((before) => ({ ...before, ...some }));
   const [photoError, setPhotoError] = useState(false);
-  const [withIds, setWithIds] = useState<string[]>([]);
-
-  // Past answers are kept so "Undo" can step back through them.
-  const [searches, setSearches] = useState<Search[]>([]);
 
   const ranking = rankingOf(store.meId);
-  const rivals = bucket && place ? ranking[bucket].filter((id) => id !== place.id) : [];
+  const [filing, setFiling] = useState<VisitDraft | null>(null);
+  /** Places with the same score, which only I can put in order. */
+  const [rivals, setRivals] = useState<string[]>([]);
+  // Past answers are kept so "Undo" can step back through them.
+  const [searches, setSearches] = useState<Search[]>([]);
 
   const choices = useMemo(() => {
     if (query.trim() && results) return results;
@@ -98,11 +115,8 @@ export default function RankScreen() {
 
   const choose = (bathroom: Bathroom) => {
     pick(bathroom);
-    const mine = store.ratingBy(store.meId, bathroom.id);
     setPlace(bathroom);
-    setAmenities(mine?.amenities ?? []);
-    setCaption(mine?.caption ?? '');
-    setPhotoUri(mine?.photoUri);
+    setChanges({});
     setStep('visit');
   };
 
@@ -125,27 +139,35 @@ export default function RankScreen() {
       lng: draft.spot.lng,
     });
 
-  const finish = (index: number) => {
-    if (!place || !bucket) return;
-    rank(
-      {
-        bathroomId: place.id,
-        amenities,
-        conditions,
-        caption: caption.trim() || undefined,
-        photoUri,
-        withUserIds: withIds.length ? withIds : undefined,
-      },
-      bucket,
-      index,
-    );
+  const answered = TAP_KEYS.every((key) => taps[key] != null);
+
+  const finish = (visit: VisitDraft, tie: number | null) => {
+    setFiling(visit);
+    // The answers are still here if it doesn't save.
+    void store.logVisit(visit, tie).then((saved) => saved || setStep('visit'));
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     setStep('done');
   };
 
-  const startCompare = () => {
-    if (rivals.length === 0) return finish(0);
-    setSearches([startSearch(rivals.length)]);
+  const file = () => {
+    if (!place || !answered) return;
+    const visit = store.draftVisit({
+      bathroomId: place.id,
+      taps: taps as Taps,
+      amenities,
+      conditions,
+      caption: form.caption.trim() || undefined,
+      photoUri,
+      withUserIds: withIds.length ? withIds : undefined,
+      onlyMe: today?.onlyMe,
+    });
+    const before = store.myPlace(place.id);
+    const settled = before?.score === visit.place.score && before.onlyMe === visit.place.onlyMe;
+    const ties = settled ? [] : tiesWith(ranking, visit.place).map((r) => r.id);
+    if (ties.length === 0) return finish(visit, null);
+    setFiling(visit);
+    setRivals(ties);
+    setSearches([startSearch(ties.length)]);
     setStep('compare');
   };
 
@@ -156,14 +178,14 @@ export default function RankScreen() {
   const answer = (choice: Answer) => {
     const next = answerSearch(search, choice);
     Haptics.selectionAsync().catch(() => {});
-    if (nextOpponent(next) == null) finish(next.low);
+    if (nextOpponent(next) == null) finish(filing!, next.low);
     else setSearches([...searches, next]);
   };
 
   const pickPhoto = async () => {
     try {
       const uri = await choosePhoto(1600);
-      if (uri) setPhotoUri(uri);
+      if (uri) change({ photoUri: uri });
       setPhotoError(false);
     } catch {
       setPhotoError(true);
@@ -257,56 +279,57 @@ export default function RankScreen() {
   }
 
   if (step === 'visit') {
+    // Today's visit was logged somewhere else, so it has to be fetched before it can be changed.
+    if (beenToday && !today && (earlier.loading || earlier.failed)) {
+      return (
+        <Screen>
+          <Nothing view={earlier} empty={null} />
+        </Screen>
+      );
+    }
     const friends = (store.follows[store.meId] ?? []).flatMap((id) => store.user(id) ?? []);
     return (
-      <Screen footer={<Button label="Continue" onPress={startCompare} disabled={!bucket} />}>
+      <Screen
+        footer={
+          <>
+            <Button label={today ? 'Save changes' : 'Log visit'} onPress={file} disabled={!answered} />
+            {answered ? null : (
+              <Txt variant="meta" tone="faint" style={styles.centered}>
+                Tap one for each of the four to continue
+              </Txt>
+            )}
+          </>
+        }
+      >
+        <Stack.Screen options={{ title: 'Rank a bathroom' }} />
         <View style={styles.tight}>
           <Txt variant="title">How was {place.venue}?</Txt>
-          <Txt tone="soft">{place.name}</Txt>
+          <Txt tone="soft">{today ? "You've logged this one today. Change anything you like." : place.name}</Txt>
         </View>
-        <View style={styles.buckets}>
-          {BUCKETS.map((id) => {
-            const selected = bucket === id;
-            return (
-              <Pressable
-                key={id}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: selected }}
-                onPress={() => {
-                  setBucket(id);
-                  Haptics.selectionAsync().catch(() => {});
-                }}
-                style={({ pressed }) => [styles.bucket, selected && styles.bucketSelected, pressed && { opacity: 0.65 }]}
-              >
-                <View style={[styles.swatch, { backgroundColor: BUCKET_COLOR[id] }]}>
-                  {selected ? <Ionicons name="checkmark" size={22} color={scoreTone(id === 'liked' ? 9 : id === 'fine' ? 5 : 1).text} /> : null}
-                </View>
-                <Txt variant="metaStrong" style={styles.centered}>
-                  {BUCKET_LABEL[id]}
-                </Txt>
-              </Pressable>
-            );
-          })}
+        <View style={styles.rows}>
+          {TAPS.map((tap) => (
+            <TapRow key={tap.key} tap={tap} value={taps[tap.key]} onChange={(value) => change({ taps: { ...taps, [tap.key]: value } })} />
+          ))}
         </View>
         <Section title="This visit" hint="Optional. Tap what applied today.">
           <View style={styles.chips}>
             {CONDITION_TAGS.map((tag) => (
-              <Chip key={tag.id} label={tag.label} icon={tag.icon} selected={conditions.includes(tag.id)} onPress={() => setConditions((l) => flip(l, tag.id))} />
+              <Chip key={tag.id} label={tag.label} icon={tag.icon} selected={conditions.includes(tag.id)} onPress={() => change({ conditions: flip(conditions, tag.id) })} />
             ))}
           </View>
         </Section>
         <Section title="What it has" hint="Helps people who filter for these.">
           <View style={styles.chips}>
             {AMENITY_TAGS.map((tag) => (
-              <Chip key={tag.id} label={tag.label} icon={tag.icon} selected={amenities.includes(tag.id)} onPress={() => setAmenities((l) => flip(l, tag.id))} />
+              <Chip key={tag.id} label={tag.label} icon={tag.icon} selected={amenities.includes(tag.id)} onPress={() => change({ amenities: flip(amenities, tag.id) })} />
             ))}
           </View>
         </Section>
-        <Field label="Notes" value={caption} onChangeText={setCaption} placeholder="What should people know?" multiline />
+        <Field label="Notes" value={form.caption} onChangeText={(caption) => change({ caption })} placeholder="What should people know?" multiline />
         {photoUri ? (
           <View style={styles.tight}>
             <Image source={{ uri: photoUri }} style={styles.photo} accessibilityLabel="Your photo" />
-            <Button small kind="outline" label="Remove photo" onPress={() => setPhotoUri(undefined)} style={styles.start} />
+            <Button small kind="outline" label="Remove photo" onPress={() => change({ photoUri: undefined })} style={styles.start} />
           </View>
         ) : (
           <View style={styles.tight}>
@@ -320,7 +343,7 @@ export default function RankScreen() {
           <Section title="Who was with you?">
             <View style={styles.chips}>
               {friends.map((f) => (
-                <Chip key={f.id} label={f.name} selected={withIds.includes(f.id)} onPress={() => setWithIds((l) => flip(l, f.id))} />
+                <Chip key={f.id} label={f.name} selected={withIds.includes(f.id)} onPress={() => change({ withIds: flip(withIds, f.id) })} />
               ))}
             </View>
           </Section>
@@ -329,7 +352,7 @@ export default function RankScreen() {
     );
   }
 
-  if (step === 'compare' && opponent) {
+  if (step === 'compare' && opponent && filing) {
     return (
       <>
         <Stack.Screen options={{ title: 'Compare' }} />
@@ -347,7 +370,10 @@ export default function RankScreen() {
             </View>
           }
         >
-          <Txt variant="title">Which was better?</Txt>
+          <View style={styles.tight}>
+            <Txt variant="title">Which was better?</Txt>
+            <Txt tone="soft">You've scored both {formatScore(filing.place.score)}. This only decides which goes first.</Txt>
+          </View>
           <View style={styles.versus}>
             <Contender bathroom={place} label="Just now" onPress={() => answer('new')} />
             <Txt variant="strong" tone="faint" style={styles.centered}>
@@ -360,10 +386,12 @@ export default function RankScreen() {
     );
   }
 
+  if (!filing) return null;
   const order = flatten(ranking);
+  const { visit, place: average } = filing;
   return (
     <>
-      <Stack.Screen options={{ title: 'Ranked' }} />
+      <Stack.Screen options={{ title: 'Logged' }} />
       <Screen
         footer={
           <>
@@ -378,18 +406,38 @@ export default function RankScreen() {
       >
         <View style={styles.result}>
           <Reveal>
-            <ScoreTile score={scoreOf(store.meId, place.id)} size={132} />
+            <View style={styles.tiles}>
+              <Result label="This visit" score={visit.score} size={average.visits > 1 ? 116 : 132} />
+              {average.visits > 1 ? <Result label="Your average" score={average.score} size={116} /> : null}
+            </View>
           </Reveal>
           <Txt variant="title" style={styles.centered}>
             {place.venue}
           </Txt>
           <Txt tone="soft" style={styles.centered}>
-            Number {order.indexOf(place.id) + 1} of your {plural(order.length, 'bathroom')}
+            {average.visits > 1 ? `Your ${ordinal(visit.nth)} visit.` : 'Your first visit.'} Number {order.indexOf(place.id) + 1} of your{' '}
+            {plural(order.length, 'bathroom')}.
           </Txt>
+          {visit.onlyMe && !average.onlyMe ? (
+            <Txt variant="meta" tone="soft" style={styles.centered}>
+              Only you can see this visit, so your average leaves it out.
+            </Txt>
+          ) : null}
         </View>
         <Neighbors order={order} id={place.id} />
       </Screen>
     </>
+  );
+}
+
+function Result({ label, score, size }: { label: string; score: number; size: number }) {
+  return (
+    <View style={styles.tile}>
+      <ScoreTile score={score} size={size} />
+      <Txt variant="metaStrong" tone="soft">
+        {label}
+      </Txt>
+    </View>
   );
 }
 
@@ -457,20 +505,7 @@ const styles = StyleSheet.create({
   centered: { textAlign: 'center' },
   start: { alignSelf: 'flex-start' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Space.sm },
-  buckets: { flexDirection: 'row', gap: Space.sm },
-  bucket: {
-    flex: 1,
-    alignItems: 'center',
-    gap: Space.sm,
-    paddingVertical: Space.lg,
-    paddingHorizontal: Space.xs,
-    borderRadius: Radius.lg,
-    borderWidth: 1.5,
-    borderColor: Colors.line,
-    backgroundColor: Colors.surface,
-  },
-  bucketSelected: { borderColor: Colors.primary, backgroundColor: Colors.tintWash },
-  swatch: { width: 44, height: 44, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  rows: { gap: Space.lg },
   photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: Radius.md },
   versus: { gap: Space.md },
   contender: {
@@ -486,5 +521,7 @@ const styles = StyleSheet.create({
   contenderPressed: { borderColor: Colors.primary, backgroundColor: Colors.tintWash },
   compareFooter: { flexDirection: 'row', gap: Space.sm },
   result: { alignItems: 'center', gap: Space.md, paddingTop: Space.xl },
+  tiles: { flexDirection: 'row', gap: Space.xl },
+  tile: { alignItems: 'center', gap: Space.sm },
   neighbors: { borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.line, backgroundColor: Colors.surface, overflow: 'hidden' },
 });

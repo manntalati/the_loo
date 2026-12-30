@@ -70,27 +70,57 @@ export interface Bathroom {
   createdAt: string; // ISO 8601
 }
 
-/** The first question in the rank flow. Comparisons only happen within a bucket. */
-export type Bucket = 'liked' | 'fine' | 'disliked';
+/** How a visit went, 1 to 5 for each. */
+export interface Taps {
+  clean: number;
+  supplies: number;
+  smell: number;
+  privacy: number;
+}
 
-/** One person's bathroom ids, best first, in each bucket. Scores derive from this. */
-export type Ranking = Record<Bucket, string[]>;
-
-/** One person's log of one bathroom. */
+/** One visit, as shown. */
 export interface Rating {
   id: string;
   bathroomId: string;
   userId: string;
+  /** The date where they were, like 2026-12-31. One visit a day to each place. */
+  day: string;
+  /** Missing on visits from before these were asked for. */
+  taps?: Taps;
+  /** What they gave it that day. What they make of the place overall is `scoreOf`. */
+  score: number;
+  /** Which time this was: 3 for their third visit there. */
+  nth: number;
   amenities: string[];
   conditions: string[];
   caption?: string;
   photoUri?: string;
   /** People they went with. */
   withUserIds?: string[];
+  /** Nobody else can see it. */
+  onlyMe?: boolean;
   createdAt: string;
-  /** What the server worked out from their list. Mine comes from my list: see lib/ranking.ts. */
-  score?: number;
 }
+
+/** One place in someone's list. See lib/ranking.ts. */
+export interface Ranked {
+  /** The bathroom. */
+  id: string;
+  /** The average of their visits, newer ones counting more. */
+  score: number;
+  visits: number;
+  lastDay: string;
+  /** What the average is made of, so a visit can be added without having the rest. */
+  total: number;
+  weight: number;
+  /** What they last said it has. */
+  amenities: string[];
+  /** Every visit there is, so nobody else sees this either. */
+  onlyMe: boolean;
+}
+
+/** Someone's list, best first. */
+export type Ranking = Ranked[];
 
 /** What other people did with a visit. */
 export interface Reactions {

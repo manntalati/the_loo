@@ -30,18 +30,18 @@ export function useFeed(tab: FeedTab) {
   return { ...view, visits };
 }
 
-/** A bathroom's page. Friends' visits come first, then everyone else's a page at a time. */
+/** A bathroom's page. My visits and friends' come first, then everyone else's a page at a time. */
 export function useBathroomPage(id: string) {
-  const { bathroom, meId, signedIn, ratings, rating, ratingBy, isFollowing, guides, guide } = useAppStore();
-  const view = useView(`bathroom/${id}`, (after) => server.bathroomPage(id, after));
+  const { bathroom, meId, ratings, rating, isFollowing, guides, guide } = useAppStore();
+  const view = useView(id ? `bathroom/${id}` : null, (after) => server.bathroomPage(id, after));
   const { page } = view;
-  const mine = signedIn ? ratingBy(meId, id) : undefined;
-  const theirs = (page ? page.ids.flatMap((x) => rating(x) ?? []) : newestFirst(ratings.filter((r) => r.bathroomId === id))).filter((r) => r.userId !== meId);
+  const here = newestFirst(ratings.filter((r) => r.bathroomId === id));
+  const theirs = (page ? page.ids.flatMap((x) => rating(x) ?? []) : here).filter((r) => r.userId !== meId);
   return {
     ...view,
     bathroom: bathroom(id),
-    mine,
-    friends: newestFirst([...(mine ? [mine] : []), ...theirs.filter((r) => isFollowing(r.userId))]),
+    mine: here.filter((r) => r.userId === meId),
+    friends: theirs.filter((r) => isFollowing(r.userId)),
     others: theirs.filter((r) => !isFollowing(r.userId)),
     guides: page ? page.guideIds.flatMap((x) => guide(x) ?? []) : guides.filter((g) => g.stops.some((s) => s.bathroomId === id)),
   };
@@ -62,7 +62,7 @@ export interface RankedPlace {
 /** Someone's page. Mine is all on the phone already. */
 export function useProfile(id: string, city: string | null) {
   const store = useAppStore();
-  const { bathroom, rating, scoreOf } = store;
+  const { bathroom, scoreOf } = store;
   const local = !store.hasServer || id === store.meId;
   const view = useView(local ? null : `person/${id}/${city ?? ''}`, (after) => server.personPage(id, city, after));
   // The top of the page shouldn't blank out while another city's list loads.
@@ -83,7 +83,7 @@ export function useProfile(id: string, city: string | null) {
     user,
     facts: store.factsFor(id),
     cities: local ? [...new Set(all.map((r) => r.bathroom.city))] : (top?.areas ?? []),
-    ranked: local ? all.filter((r) => !city || r.bathroom.city === city) : (view.page?.ids ?? []).flatMap((x) => place(rating(x)?.bathroomId ?? '')),
+    ranked: local ? all.filter((r) => !city || r.bathroom.city === city) : (view.page?.ids ?? []).flatMap(place),
     favorites,
     guides: local ? newestFirst(store.guides.filter((g) => g.ownerId === id)) : (top?.guideIds ?? []).flatMap((x) => store.guide(x) ?? []),
     match: local ? tasteMatch(scoresOf(store.rankingOf(store.meId)), scoresOf(store.rankingOf(id))) : (top?.match ?? null),

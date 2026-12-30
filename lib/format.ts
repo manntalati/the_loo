@@ -23,6 +23,12 @@ export function plural(count: number, one: string, many = `${one}s`): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+/** "1st", "2nd", "11th". */
+export function ordinal(n: number): string {
+  const ending = n % 100 > 10 && n % 100 < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+  return `${n}${ending}`;
+}
+
 /** "Alex", "Alex and Priya", "Alex, Priya and Jordan". */
 export function joinNames(names: string[]): string {
   if (names.length < 2) return names[0] ?? '';

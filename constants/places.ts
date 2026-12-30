@@ -1,5 +1,5 @@
 import type { IoniconName } from '@/constants/tags';
-import type { AccessType, Bucket, PlaceType } from '@/lib/types';
+import type { AccessType, PlaceType } from '@/lib/types';
 
 /**
  * Everywhere people find a bathroom, grouped for picking from. A new one also goes in
@@ -70,10 +70,4 @@ export const ACCESS: Record<AccessType, { label: string; icon: IoniconName }> = 
   public: { label: 'Open to anyone', icon: 'lock-open-outline' },
   customers: { label: 'Customers only', icon: 'storefront-outline' },
   code: { label: 'Door code', icon: 'keypad-outline' },
-};
-
-export const BUCKET_LABEL: Record<Bucket, string> = {
-  liked: 'I liked it',
-  fine: 'It was fine',
-  disliked: "I didn't like it",
 };

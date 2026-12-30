@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { before, test } from 'node:test';
 
-import { BUCKETS, scoreAt, scoresOf } from '../../lib/ranking.ts';
 import { admin, guest, member, must, refused, run } from './helpers.mjs';
 
 const rank = (who, bathroomId, bucket, index, extra = {}) =>
@@ -336,19 +335,6 @@ const spot = async (who, venue, lat = 41.2, lng = -89.1) => {
   return id;
 };
 
-test('the database scores a list the same way the phone does', async () => {
-  const eve = await member('eve');
-  const ids = await Promise.all(Array.from({ length: 7 }, (_, i) => spot(eve, `Score ${i}`)));
-  const phone = { liked: [], fine: [], disliked: [] };
-  for (const [i, id] of ids.entries()) {
-    const bucket = BUCKETS[i % 5 === 0 ? 2 : i % 2];
-    phone[bucket].unshift(id);
-    must(await rank(eve, id, bucket, 0));
-  }
-  const rows = must(await eve.api.from('ratings').select('bathroom_id, score').eq('user_id', eve.id));
-  assert.deepEqual(new Map(rows.map((r) => [r.bathroom_id, r.score])), new Map(rows.map((r) => [r.bathroom_id, scoresOf(phone).get(r.bathroom_id)])));
-});
-
 test('totals follow every change, even when people rank at the same moment', async () => {
   const people = await Promise.all(['tot1', 'tot2', 'tot3', 'tot4'].map(member));
   const ids = await Promise.all(['A', 'B', 'C', 'D', 'E'].map((n) => spot(people[0], `Total ${n}`)));
@@ -387,9 +373,9 @@ test('a bathroom card leaves out your own score and names only friends', async (
 
   const seen = await cardFor(ida.api, id);
   assert.equal(seen.raters, 2);
-  assert.equal(seen.score_sum, scoreAt('fine', 0, 1) + scoreAt('disliked', 0, 1));
+  assert.equal(seen.score_sum, 5 + 1.7);
   assert.equal(seen.tags.baby, 1);
-  assert.deepEqual(seen.friends, [{ id: joe.id, score: scoreAt('fine', 0, 1) }]);
+  assert.deepEqual(seen.friends, [{ id: joe.id, score: 5 }]);
   const open = await cardFor(guest, id);
   assert.equal(open.raters, 3);
   const text = JSON.stringify([open, await page(guest, 'bathroom_page', { p_id: id })]);
@@ -437,9 +423,12 @@ test('the feed comes a page at a time, without repeats or blocked people', async
 test("a profile comes with its numbers, taste match and list in order", async () => {
   const [oli, pam, quin] = await Promise.all(['oli', 'pam', 'quin'].map(member));
   const ids = await Promise.all(['W', 'X', 'Y', 'Z'].map((n) => spot(oli, `Taste ${n}`)));
+  const log = (who, id, tap) => who.api.rpc('log_visit', {
+    p_id: randomUUID(), p_bathroom_id: id, p_day: new Date().toISOString().slice(0, 10), p_clean: tap, p_supplies: tap, p_smell: tap, p_privacy: tap,
+  });
   for (const [i, id] of ids.entries()) {
-    must(await rank(oli, id, 'liked', i));
-    must(await rank(pam, id, 'liked', i === 3 ? 0 : i)); // agrees on three pairs of six
+    must(await log(oli, id, 5 - i));
+    must(await log(pam, id, i === 3 ? 5 : 4 - i)); // agrees on three pairs of six
   }
   must(await oli.api.from('follows').insert({ follower_id: oli.id, followee_id: quin.id }));
   must(await quin.api.from('follows').insert({ follower_id: quin.id, followee_id: pam.id }));
@@ -448,8 +437,8 @@ test("a profile comes with its numbers, taste match and list in order", async ()
   assert.deepEqual(seen.facts[pam.id], { ranked: 4, cities: 1, followers: 1, following: 1, mutual: 1 });
   assert.equal(seen.match, 50);
   assert.deepEqual(seen.areas, ['Peru']);
-  const placeOf = new Map(seen.visits.map((v) => [v.id, v.bathroom_id]));
-  assert.deepEqual(seen.ids.map((id) => placeOf.get(id)), [ids[3], ids[0], ids[1], ids[2]]);
+  assert.deepEqual(seen.ids, [ids[3], ids[0], ids[1], ids[2]]);
+  assert.deepEqual(new Map(seen.ratings.map((r) => [r.bathroom_id, r.score])), new Map([[ids[3], 10], [ids[0], 7.5], [ids[1], 5], [ids[2], 2.5]]));
   assert.equal(seen.people.find((p) => p.id === pam.id).follows_me, true);
   assert.deepEqual((await page(oli.api, 'person_page', { p_id: pam.id, p_city: 'Nowhere' })).ids, []);
   assert.equal((await page(oli.api, 'person_page', { p_id: quin.id })).match, null);
@@ -479,7 +468,7 @@ test('home, guides, visits and codes return what their screens show', async () =
   assert.deepEqual(listed.ids, [guideId]);
   const guide = await page(sue.api, 'guide_page', { p_id: guideId });
   assert.deepEqual(new Set(guide.bathrooms.map((x) => x.id)), new Set([a, b]));
-  assert.deepEqual(guide.visits.map((v) => [v.bathroom_id, v.score]), [[a, 8.4]]);
+  assert.deepEqual(guide.ratings.map((v) => [v.bathroom_id, v.score]), [[a, 8.4]]);
   assert.deepEqual((await page(sue.api, 'bathroom_page', { p_id: a })).guide_ids, [guideId]);
 
   const [visitId] = (await page(sue.api, 'bathroom_page', { p_id: a })).ids;
