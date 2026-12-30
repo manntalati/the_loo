@@ -5,7 +5,7 @@ import { FlatList, ScrollView, StyleSheet, View } from 'react-native';
 import { GuideCard } from '@/components/guide/GuideCard';
 import { IconButton } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
-import { Divider, EmptyState, TabHeader } from '@/components/ui/Layout';
+import { Divider, EmptyState, LinkRow, TabHeader } from '@/components/ui/Layout';
 import { MoreBelow, Nothing } from '@/components/ui/Loading';
 import { usePullToRefresh } from '@/components/ui/refresh';
 import { Tabs } from '@/components/ui/Tabs';
@@ -42,6 +42,9 @@ export default function GuidesScreen() {
       <TabHeader title="Guides">
         <IconButton icon="add" label="New guide" color={Colors.primaryText} onPress={() => router.push('/guide/edit')} />
       </TabHeader>
+      <View style={styles.trip}>
+        <LinkRow icon="car-outline" title="Plan a road trip" detail="Good bathrooms along the way" onPress={() => router.push('/trip')} />
+      </View>
       <Tabs tabs={TABS} value={tab} onChange={changeTab} />
       <FlatList
         key={tab}
@@ -85,5 +88,6 @@ export default function GuidesScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: Colors.background },
+  trip: { paddingHorizontal: Space.lg },
   areas: { gap: Space.sm, paddingHorizontal: Space.lg, paddingVertical: Space.md },
 });

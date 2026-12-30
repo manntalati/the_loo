@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import MapView, { Marker } from 'react-native-maps';
+import MapView, { Marker, Polyline } from 'react-native-maps';
 
 import type { LooMapProps, MapPin } from '@/components/map/types';
 import { ScoreTile } from '@/components/ui/ScoreTile';
@@ -53,6 +53,8 @@ export default function LooMap({
   onSelect,
   onCenterChange,
   showsUserLocation,
+  route,
+  routeIsRough,
   span = 0.03,
 }: LooMapProps) {
   const ref = useRef<MapView>(null);
@@ -85,6 +87,21 @@ export default function LooMap({
       }}
       onRegionChangeComplete={(r) => onCenterChange?.({ lat: r.latitude, lng: r.longitude })}
     >
+      {route && route.length > 1 ? (
+        <>
+          <Polyline
+            coordinates={route.map((p) => ({ latitude: p.lat, longitude: p.lng }))}
+            strokeColor={Colors.primary}
+            strokeWidth={4}
+            lineDashPattern={routeIsRough ? [10, 8] : undefined}
+          />
+          {[route[0], route[route.length - 1]].map((p, i) => (
+            <Marker key={`end-${i}-${p.lat},${p.lng}`} coordinate={{ latitude: p.lat, longitude: p.lng }} anchor={{ x: 0.5, y: 0.5 }} zIndex={0} tappable={false}>
+              <View style={styles.end} />
+            </Marker>
+          ))}
+        </>
+      ) : null}
       {pins.map((pin) => {
         const selected = pin.id === selectedId;
         // Native markers cache their picture, so a new look needs a new key.
@@ -98,6 +115,7 @@ const styles = StyleSheet.create({
   pin: { padding: 2, borderRadius: 11, backgroundColor: Colors.surface },
   promoted: { backgroundColor: Colors.promo, padding: 3 },
   selected: { padding: 3 },
+  end: { width: 14, height: 14, borderRadius: 7, borderWidth: 4, borderColor: Colors.primary, backgroundColor: Colors.surface },
   dotTarget: { padding: 9 },
   dot: { width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: Colors.surface, backgroundColor: Colors.primary },
 });

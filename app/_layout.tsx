@@ -60,6 +60,7 @@ const OPEN_TO_GUESTS = new Set([
   'codes',
   'needs',
   'plus',
+  'trip',
 ]);
 
 export const unstable_settings = { initialRouteName: '(tabs)' };
@@ -141,6 +142,7 @@ function Navigator() {
       <Stack.Screen name="reports" options={{ title: 'Reports' }} />
       <Stack.Screen name="people" options={{ title: 'Find people' }} />
       <Stack.Screen name="leaderboard" options={{ title: 'Leaderboard' }} />
+      <Stack.Screen name="trip" options={{ title: 'Road trip' }} />
       <Stack.Screen name="codes" options={{ title: 'Door codes' }} />
       <Stack.Screen name="needs" options={{ title: 'My needs' }} />
       <Stack.Screen name="settings" options={{ title: 'Settings' }} />

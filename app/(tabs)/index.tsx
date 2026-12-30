@@ -78,7 +78,10 @@ export default function NearbyScreen() {
       <View style={[styles.top, { paddingTop: insets.top + Space.sm }]}>
         <View style={styles.titleRow}>
           <Wordmark size={30} />
-          <IconButton icon="keypad-outline" label="Door codes" color={Colors.primaryText} onPress={() => router.push('/codes')} />
+          <View style={styles.titleActions}>
+            <IconButton icon="car-outline" label="Plan a road trip" color={Colors.primaryText} onPress={() => router.push('/trip')} />
+            <IconButton icon="keypad-outline" label="Door codes" color={Colors.primaryText} onPress={() => router.push('/codes')} />
+          </View>
         </View>
         <View style={styles.searchRow}>
           <View style={styles.search}>
@@ -146,6 +149,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: Colors.background },
   top: { paddingHorizontal: Space.lg, gap: Space.xs },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginRight: -Space.sm },
+  titleActions: { flexDirection: 'row' },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: Space.md },
   search: {
     flex: 1,
