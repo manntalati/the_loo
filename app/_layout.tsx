@@ -143,6 +143,7 @@ function Navigator() {
       <Stack.Screen name="notifications/index" options={{ title: 'Notifications' }} />
       <Stack.Screen name="notifications/settings" options={{ title: 'Notifications' }} />
       <Stack.Screen name="edit-profile" options={sheet('Edit profile')} />
+      <Stack.Screen name="recap/[year]" options={{ presentation: 'fullScreenModal', animation: 'fade', headerShown: false }} />
       <Stack.Screen name="business/index" options={{ title: 'For businesses' }} />
     </Stack>
   );
