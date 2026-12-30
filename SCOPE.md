@@ -39,7 +39,7 @@ and privacy. Together they make that visit's score out of 10.
 
 ## Live reports
 
-Anyone signed in can say a bathroom is closed (shows for 12 hours), out of paper (3 hours)
+Anyone signed in can say a bathroom is closed or out of order (shows for 12 hours), out of paper (3 hours)
 or has a long line (45 minutes). Two people saying it's fine clear it. Nobody sees who
 reported it.
 

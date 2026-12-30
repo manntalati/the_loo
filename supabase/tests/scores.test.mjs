@@ -52,7 +52,10 @@ async function consistent(bathroomIds, people) {
     }
     for (const r of ratings) assert.equal(r.bucket, r.score >= 6.7 ? 'liked' : r.score >= 3.4 ? 'fine' : 'disliked');
   }
-  for (const b of must(await admin.from('bathrooms').select('*').in('id', bathroomIds))) {
+  // A few at a time, so the address isn't too long.
+  const groups = Array.from({ length: Math.ceil(bathroomIds.length / 100) }, (_, i) => bathroomIds.slice(i * 100, i * 100 + 100));
+  const bathrooms = await Promise.all(groups.map((ids) => admin.from('bathrooms').select('*').in('id', ids)));
+  for (const b of bathrooms.flatMap(must)) {
     const here = ratings.filter((r) => r.bathroom_id === b.id && !r.only_me);
     assert.equal(b.raters, here.length);
     assert.equal(b.score_sum.toFixed(1), here.reduce((sum, r) => sum + r.score, 0).toFixed(1));

@@ -301,6 +301,29 @@ test('turning private while friends are naming me leaves my name nowhere', async
   assert.deepEqual(must(await admin.from('visits').select('id').contains('with_user_ids', [star.id])), []);
 });
 
+test('friends saving, going private, blocking and leaving all at once never get stuck', async () => {
+  const crew = await Promise.all(Array.from({ length: 6 }, (_, i) => member(`crew${i}`)));
+  const places = await Promise.all(crew.map((c, i) => spot(c, `Crowd ${i}`)));
+  await Promise.all(crew.flatMap((a) => crew.filter((b) => b !== a).map(async (b) => must(await follow(a, b)))));
+  const save = (who, i, n) => visit(who, places[(i + n) % 6], { p_with_user_ids: crew.filter((c) => c !== who).map((c) => c.id) });
+  for (let round = 0; round < 3; round++) {
+    await Promise.all([
+      ...crew.flatMap((c, i) => [0, 1, 2].map((n) => save(c, i, n + round))),
+      ...crew.slice(0, 3).map((c) => setPrivate(c, round !== 1)),
+      crew[3].api.rpc('block_user', { p_user_id: crew[round].id }).then(must),
+    ]);
+  }
+  const gone = [crew[4], crew[5]];
+  await Promise.all([
+    ...crew.slice(0, 4).map((c, i) => save(c, i, 1)),
+    ...crew.slice(0, 2).map((c) => setPrivate(c)),
+    ...gone.map(async (c) => must(await c.api.rpc('delete_account'))),
+  ]);
+  for (const c of [crew[0], crew[1], ...gone]) {
+    assert.deepEqual(must(await admin.from('visits').select('id').contains('with_user_ids', [c.id])), []);
+  }
+});
+
 test('blocking and leaving clear requests both ways', async () => {
   const [uma, vic, wes] = await Promise.all(['uma', 'vic', 'wes'].map(member));
   for (const who of [uma, vic, wes]) await setPrivate(who);

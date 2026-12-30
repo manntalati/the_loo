@@ -113,8 +113,10 @@ create policy "read places I added" on public.added_places for select to authent
 create function private.nameable(p_author uuid, p_ids uuid[]) returns uuid[]
 language plpgsql security definer set search_path = '' as $$
 begin
-  -- Waits for anyone here who is turning private right now. See set_private.
-  perform pg_advisory_xact_lock_shared(hashtextextended('private/' || id, 0)) from unnest(p_ids) id;
+  -- Someone turning private right now is left out, rather than waited for: they may be
+  -- waiting for this author's list. Once we're past here, set_private waits for us.
+  p_ids := array(select id from unnest(p_ids) with ordinality u(id, n)
+    where pg_try_advisory_xact_lock_shared(hashtextextended('private/' || id, 0)) order by n);
   return array(
     select p.id from public.profiles p
     where p.id = any(p_ids) and not p.private
@@ -173,6 +175,13 @@ begin
 end $$;
 create trigger lock_follow before insert on public.follows for each row execute function private.lock_follow();
 
+/* Always in the same order: two people who follow each other share two of these. */
+create function private.lock_follows(p_user uuid) returns void
+language sql set search_path = '' as $$
+  select 1 from public.follows where follower_id = p_user or followee_id = p_user
+    order by follower_id, followee_id for update;
+$$;
+
 /* Takes someone's name off visits: one person's, or everyone's. */
 create function private.unname(p_user uuid, p_author uuid default null) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -214,7 +223,10 @@ create trigger unfavorite after insert or update of only_me on public.ratings
 create function private.forget_person() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
+  -- As in set_private, so nobody can put the name back meanwhile.
+  perform pg_advisory_xact_lock(hashtextextended('private/' || old.id, 0));
   perform private.unname(old.id);
+  perform private.lock_follows(old.id);
   return old;
 end $$;
 -- Runs before lock_leaving, so lists are locked before bathrooms, as they are everywhere else.
@@ -292,6 +304,8 @@ language plpgsql security definer set search_path = '' as $$
 declare
   uid uuid := public.require_user();
 begin
+  -- Before the request, the same order as set_private.
+  perform pg_advisory_xact_lock_shared(hashtextextended('private/' || uid, 0));
   perform 1 from public.follow_requests where requester_id = p_user_id and target_id = uid
     and requester_id not in (select private.hidden_users()) for update;
   if not found then
@@ -311,20 +325,19 @@ language plpgsql security definer set search_path = '' as $$
 declare
   uid uuid := public.require_user();
 begin
-  -- Also waits for any visit of mine being saved. The first time through takes my list and my
-  -- friends' in order. After that nobody can name me, follow me or ask to until this is done,
-  -- and the second gets whoever slipped in between.
-  if p_on then perform private.unname(uid); else perform pg_advisory_xact_lock(hashtextextended(uid::text, 0)); end if;
+  -- First, before any list. From here on nobody can name me, follow me or ask to until this
+  -- is done, and anyone who was halfway through has finished.
   perform pg_advisory_xact_lock(hashtextextended('private/' || uid, 0));
+  -- Then my list, with those of friends who named me. Also waits for any visit of mine being saved.
+  if p_on then perform private.unname(uid); else perform pg_advisory_xact_lock(hashtextextended(uid::text, 0)); end if;
+  perform private.lock_follows(uid);
   update public.profiles set private = p_on where id = uid;
   update public.visits set locked = p_on where user_id = uid and locked <> p_on;
   update public.ratings set locked = p_on where user_id = uid and locked <> p_on;
   update public.guides set locked = p_on where owner_id = uid and locked <> p_on;
   update public.follows set follower_locked = p_on where follower_id = uid and follower_locked <> p_on;
   update public.follows set followee_locked = p_on where followee_id = uid and followee_locked <> p_on;
-  if p_on then
-    perform private.unname(uid);
-  else
+  if not p_on then
     delete from public.follow_requests where target_id = uid;
   end if;
 end $$;
@@ -334,13 +347,14 @@ language plpgsql security definer set search_path = '' as $$
 declare
   uid uuid := public.require_user();
 begin
+  -- Our lists first, as everywhere else. A block also clears follows and notifications.
+  perform private.unname(uid, p_user_id);
+  perform private.unname(p_user_id, uid);
   insert into public.blocks (blocker_id, blocked_id) values (uid, p_user_id) on conflict do nothing;
   delete from public.follows
     where (follower_id = uid and followee_id = p_user_id) or (follower_id = p_user_id and followee_id = uid);
   delete from public.follow_requests
     where (requester_id = uid and target_id = p_user_id) or (requester_id = p_user_id and target_id = uid);
-  perform private.unname(uid, p_user_id);
-  perform private.unname(p_user_id, uid);
 end $$;
 
 /* Shows or hides one of my visits. A place is private once every visit to it is. */
@@ -535,7 +549,7 @@ do $$ begin
 end $$;
 
 revoke execute on function
-  private.nameable(uuid, uuid[]), private.tidy_visit(), private.lock_rating(), private.lock_guide(), private.lock_follow(), private.unname(uuid, uuid),
+  private.nameable(uuid, uuid[]), private.tidy_visit(), private.lock_rating(), private.lock_guide(), private.lock_follow(), private.lock_follows(uuid), private.unname(uuid, uuid),
   private.tidy_favorites(), private.unfavorite(), private.forget_person(), private.tidy_bathroom(),
   private.from_map(uuid, boolean), private.remember_added(), private.matching_people(text)
 from public;
