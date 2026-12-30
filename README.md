@@ -102,9 +102,16 @@ npm run test:server
 | Nearby map and list, search, filters | `app/(tabs)/index.tsx` |
 | Bathrooms anywhere | `lib/restrooms.ts`, `lib/places.ts`, `lib/cities.ts`, `components/map`, `scripts/places` |
 | Installable web app | `lib/pwa.web.ts`, `public` |
-| Rank flow: bucket, head-to-heads, score | `app/rank.tsx`, `lib/ranking.ts` |
+| Rank flow: four taps a visit, averages, ties | `app/rank.tsx`, `lib/ranking.ts` |
 | Friends feed, comments, people, leaderboard | `app/(tabs)/feed.tsx`, `app/activity`, `app/people.tsx`, `app/leaderboard.tsx` |
 | Guides | `app/(tabs)/guides.tsx`, `app/guide` |
+| Opening hours, and open now | `app/hours`, `components/hours`, `lib/hours.ts`, `lib/placeTime.ts`, `scripts/places/zones.py` |
+| Live reports: closed, long line, no paper | `lib/status.ts`, `lib/statusBoard.ts`, `store/status.ts` |
+| What you need, first | `app/needs.tsx`, `lib/needs.ts` |
+| Road trips | `app/trip.tsx`, `components/trip`, `lib/trips.ts`, `lib/route.ts` |
+| Notifications | `app/notifications`, `lib/notifications.ts` |
+| Private profiles and visits, follow requests | `app/privacy.tsx`, `app/requests.tsx`, `lib/privacy.ts`, `store/privacy.ts` |
+| Yearly recap and streaks | `app/recap`, `lib/recap.ts` |
 | The Loo Plus and door codes | `app/plus.tsx`, `app/codes.tsx`, `lib/codes.ts`, `lib/billing.ts` |
 | Business promotions | `app/business` |
 | Sign in, sign up | `app/welcome.tsx`, `app/sign-in.tsx`, `app/finish-profile.tsx`, `lib/auth.ts` |
@@ -118,6 +125,11 @@ npm run test:server
 ## What's still a stand-in
 
 - **No payments.** `lib/billing.ts` unlocks Plus for free.
+- **Routes.** Road trips ask OSRM's free demo server, which is for light use only and can
+  turn anyone away. The app then draws a straight line and says so. Before launch, run or
+  pay for your own and set `EXPO_PUBLIC_ROUTE_URL`.
+- **Notifications stay in the app.** Sending them to the lock screen needs an Apple
+  Developer account and a real build. Watch for inserts on the `notifications` table.
 
 ## Notes
 
@@ -134,6 +146,10 @@ launch. CARTO's free key has a monthly limit, lower for commercial use.
 and `scripts/places/well-known.json` lists famous spots it should include. Google's Places
 data isn't used: its terms don't allow showing it with a map that isn't Google's, and only
 allow storing place IDs long term.
+
+**Opening hours** come from OpenStreetMap, or from whoever last set them in the app.
+`constants/zones.json` says which clock each city keeps. Run `scripts/places/zones.py` again
+after changing the cities.
 
 Credits: place data from Overture Maps Foundation (CDLA-Permissive-2.0, CC0) and
 OpenStreetMap contributors (ODbL), cities from GeoNames (CC BY 4.0).

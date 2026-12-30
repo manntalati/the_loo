@@ -13,19 +13,44 @@ Everything else asks for an account. Ranking, friends and guides are why people 
 ## Core loops
 
 **Find, under 10 seconds.** Open, see what's near, tap, get directions. "Need to go
-now?" picks the closest place that's open to anyone and decent.
+now?" picks the closest place that's open to anyone and decent. It skips one that's shut or
+that someone just reported closed, and puts what you said you need (step-free, a changing
+table, all-gender and so on) first.
 
-**Rank, under 30 seconds.** Pick the place, choose liked / fine / didn't like, answer
-a few "which was better?" questions, get a score. Tags, notes and photos are optional.
+**Rank, under 30 seconds.** Pick the place, tap four quick ratings, get a score. Do it again
+each time you go. Tags, notes and photos are optional.
 
-**Share.** Follow people, see their visits, build a guide for an area.
+**Share.** Follow people, see their visits, build a guide for an area, plan the stops on a
+road trip, and share your year.
 
 ## How scoring works
 
-Nobody types a number. Each person has one ranked list in three buckets, and the
-score comes from position: liked is 6.7 to 10, fine is 3.4 to 6.6, didn't like is 0 to
-3.3. A bucket of 20 takes at most five questions. A bathroom's score is the average of
-everyone's, with a separate average for the people you follow.
+Nobody types a number. Each visit is four taps from 1 to 5: cleanliness, supplies, smell
+and privacy. Together they make that visit's score out of 10.
+
+- **Your score** for a place is the average of your visits. A visit counts for half as much
+  for every six months older it is than your newest, so a place that got worse drops.
+- **Your list** is in order of that score. "Which was better?" only comes up for a tie.
+- **A bathroom's score** averages people, not visits, so going daily doesn't count for more.
+  There's a separate average for the people you follow.
+- One visit a day per place. Logging another the same day edits the first.
+- Visits only you can see never count toward anyone else's numbers. If you have both kinds
+  for a place, your public score comes from the shared ones.
+
+## Live reports
+
+Anyone signed in can say a bathroom is closed (shows for 12 hours), out of paper (3 hours)
+or has a long line (45 minutes). Two people saying it's fine clear it. Nobody sees who
+reported it.
+
+## What other people can see
+
+- A **private profile** shows a name and photo. Everything else is for people you approve.
+- **Only me** hides one visit from everyone, whatever your profile is.
+- Only someone who follows you can be tagged on your visit, and not if they're private.
+- Visits show the day, never the time. Nobody is told who added a place or set its hours.
+- Photos open through links that run out after an hour.
+- Saving someone's guide tells them, and so do likes, comments, tags and follows.
 
 ## The Loo Plus, $4.99 a month
 
@@ -47,10 +72,10 @@ ringed map pin and an offer card people show at the counter.
 | Decision | Choice | Why |
 |---|---|---|
 | Platform | React Native and Expo, SDK 58 | One codebase for iPhone and Android, and it runs in the App Store version of Expo Go. |
-| Scoring | Comparisons, not a slider | It's what makes Beli's numbers mean something. |
+| Scoring | Four taps a visit, averaged | One bad day shouldn't stick, and bathrooms change. Comparisons only settle ties. |
 | Look | Dark chocolate on tan, dusty pink for promotions | Warm, and nothing like Beli. Pink only ever means paid. |
 | Server | Supabase, with the rules in the database | The app's key is public, so the database has to be what says no. |
-| Privacy | Signed-out visitors never see who went where | Where someone uses the bathroom is personal. Members can see each other's visits. |
+| Privacy | Signed-out visitors never see who went where | Where someone uses the bathroom is personal. Members can see each other's visits, unless a profile or visit is private. |
 | Theme | Light only for now | One theme done well first. |
 | Deleting places | Only your own, and only while nobody else has used it | Other people's rankings aren't yours to erase. Moderators can delete any. |
 
@@ -62,16 +87,19 @@ ringed map pin and an offer card people show at the counter.
    confirmation.
 3. **Safety.** Reporting, blocking and a moderator screen are built. Apple also expects
    community rules people agree to at sign-up, a way to contact you, a filter for
-   objectionable posts, and prompt action on reports. Private profiles belong here too.
+   objectionable posts, and prompt action on reports.
 4. **Map data.** 1,099 cities are loaded, college towns first, but "restaurant" only means "probably has a
    bathroom". Coverage is thin in much of China and in conflict zones. Look at Refuge
    Restrooms for confirmed ones, move off the free map servers, and add a credits screen.
 5. **Business side.** Decide how to prove someone owns a place (approval is by hand
    today), set a price, and check Apple's rules on selling ads inside the app.
 6. **Next limits.** Each screen now loads its own page, and the database keeps every
-   bathroom's score and count. Measured with 500,000 rankings by 4,000 people: every call
-   took 40 ms or less, and opening the app downloaded about 460 KB before compression, mostly
-   the places near you. Before, it took 17 MB at 40,000 rankings. Next to watch: the free
+   bathroom's score and count. Measured with 519,000 visits by 40,000 people: every screen's
+   call took 35 ms or less. Two are slower: a long road trip takes up to 2.6 seconds, and
+   finding places with what you need took about 0.16 seconds with 100,000 bathrooms in one
+   city. Next to watch: the free
    Supabase plan's 500 MB, most of it the place list, and the list of removed places, which
    every phone still downloads whole.
 7. **Sign in with Apple.** Quicker than a password, and required if you add Google.
+8. **Routes and push.** Your own route server for road trips, and lock-screen notifications,
+   which need an Apple Developer account.
