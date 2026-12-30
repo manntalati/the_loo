@@ -58,13 +58,27 @@ export function useSayStatus() {
   return useCallback(
     (bathroomId: string, kind: StatusKind, still: boolean) => {
       if (still) said.set(`${bathroomId}/${kind}`, Date.now());
-      return board.say(bathroomId, kind, still, async () => {
-        let after: PlaceStatus[] | null = null;
-        const save = async () => void (after = await setStatus(bathroomId, kind, still));
-        // The demo has no queue to wait in, so saveStatus never calls it.
-        if (!supabase) await save().catch(() => {});
-        return (await saveStatus(bathroomId, save)) ? after : null;
-      });
+      return board.say(
+        bathroomId,
+        kind,
+        still,
+        () =>
+          // Answers as soon as we know. After a failure the store reloads everything first,
+          // and a warning that wasn't saved shouldn't stay up for that.
+          new Promise<PlaceStatus[] | null>((answer) => {
+            const save = async () => {
+              try {
+                answer(await setStatus(bathroomId, kind, still));
+              } catch (error) {
+                answer(null);
+                throw error;
+              }
+            };
+            // The demo has no queue to wait in, so saveStatus never calls it.
+            if (!supabase) return void save().catch(() => {});
+            void saveStatus(bathroomId, save).then((saved) => saved || answer(null));
+          }),
+      );
     },
     [saveStatus],
   );
