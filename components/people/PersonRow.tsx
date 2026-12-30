@@ -6,13 +6,17 @@ import { Button } from '@/components/ui/Button';
 import { Txt } from '@/components/ui/Txt';
 import type { User } from '@/lib/types';
 import { useAppStore } from '@/store/AppStore';
+import { useLocked } from '@/store/privacy';
 import { Colors, Space } from '@/theme';
 
 export function FollowButton({ userId, full }: { userId: string; full?: boolean }) {
-  const { meId, isFollowing, factsFor, toggleFollow } = useAppStore();
+  const { meId, isFollowing, factsFor, toggleFollow, privacy } = useAppStore();
   if (userId === meId) return null;
   const following = isFollowing(userId);
   const { followsMe } = factsFor(userId);
+  if (!following && privacy.requested.includes(userId)) {
+    return <Button small={!full} kind="outline" label="Requested" onPress={() => toggleFollow(userId)} />;
+  }
   return (
     <Button
       small={!full}
@@ -25,6 +29,7 @@ export function FollowButton({ userId, full }: { userId: string; full?: boolean 
 
 export function PersonRow({ user, detail, rank }: { user: User; detail?: string; rank?: number }) {
   const router = useRouter();
+  const locked = useLocked(user);
   return (
     <View style={styles.row}>
       <Pressable
@@ -43,7 +48,7 @@ export function PersonRow({ user, detail, rank }: { user: User; detail?: string;
             {user.name}
           </Txt>
           <Txt variant="meta" tone="soft" numberOfLines={1}>
-            {detail ?? `@${user.handle} · ${user.city}`}
+            {locked ? `@${user.handle} · private profile` : (detail ?? `@${user.handle} · ${user.city}`)}
           </Txt>
         </View>
       </Pressable>

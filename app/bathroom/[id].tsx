@@ -226,7 +226,7 @@ export default function BathroomScreen() {
               <Divider />
               <ConfirmRow
                 title="Delete this place"
-                detail={bathroom.createdBy === store.meId ? 'You added it' : 'You can as a moderator'}
+                detail={store.isModerator ? 'You can as a moderator' : 'You added it'}
                 text={
                   stats.ratingCount > 0
                     ? `This takes ${bathroom.venue} off the map for everyone, along with ${plural(stats.ratingCount, 'ranking')}. It can't be undone.`

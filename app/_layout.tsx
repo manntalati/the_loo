@@ -129,6 +129,8 @@ function Navigator() {
       <Stack.Screen name="code/[bathroomId]" options={sheet('Door code')} />
       <Stack.Screen name="business/promote" options={sheet('Promote')} />
       <Stack.Screen name="report" options={sheet('Report or block')} />
+      <Stack.Screen name="privacy" options={{ title: 'Privacy' }} />
+      <Stack.Screen name="requests" options={{ title: 'Follow requests' }} />
       <Stack.Screen name="blocked" options={{ title: 'Blocked people' }} />
       <Stack.Screen name="reports" options={{ title: 'Reports' }} />
       <Stack.Screen name="people" options={{ title: 'Find people' }} />

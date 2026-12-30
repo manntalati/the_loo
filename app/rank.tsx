@@ -4,6 +4,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Image, Pressable, StyleSheet, View } from 'react-native';
 
+import { OnlyMeSwitch } from '@/components/privacy/OnlyMeSwitch';
 import { NewPlaceForm, type PlaceDraft } from '@/components/rank/NewPlaceForm';
 import { PlaceRow } from '@/components/place/PlaceRow';
 import { Button } from '@/components/ui/Button';
@@ -20,6 +21,7 @@ import { plural } from '@/lib/format';
 import { distanceMeters } from '@/lib/geo';
 import { choosePhoto, UNREADABLE_PHOTO } from '@/lib/photo';
 import { likelySame } from '@/lib/places';
+import { canName } from '@/lib/privacy';
 import { BUCKETS, answerSearch, flatten, nextOpponent, startSearch, type Answer, type Search } from '@/lib/ranking';
 import type { Bathroom, Bucket } from '@/lib/types';
 import { cityAt } from '@/lib/area';
@@ -81,6 +83,7 @@ export default function RankScreen() {
   const [photoUri, setPhotoUri] = useState<string | undefined>(previous?.photoUri);
   const [photoError, setPhotoError] = useState(false);
   const [withIds, setWithIds] = useState<string[]>([]);
+  const [onlyMe, setOnlyMe] = useState(previous?.onlyMe ?? store.privacy.onlyMe);
 
   // Past answers are kept so "Undo" can step back through them.
   const [searches, setSearches] = useState<Search[]>([]);
@@ -103,6 +106,7 @@ export default function RankScreen() {
     setAmenities(mine?.amenities ?? []);
     setCaption(mine?.caption ?? '');
     setPhotoUri(mine?.photoUri);
+    setOnlyMe(mine?.onlyMe ?? store.privacy.onlyMe);
     setStep('visit');
   };
 
@@ -135,6 +139,7 @@ export default function RankScreen() {
         caption: caption.trim() || undefined,
         photoUri,
         withUserIds: withIds.length ? withIds : undefined,
+        onlyMe,
       },
       bucket,
       index,
@@ -257,7 +262,7 @@ export default function RankScreen() {
   }
 
   if (step === 'visit') {
-    const friends = (store.follows[store.meId] ?? []).flatMap((id) => store.user(id) ?? []);
+    const friends = (store.follows[store.meId] ?? []).flatMap((id) => store.user(id) ?? []).filter((f) => canName(f, store.factsFor(f.id).followsMe));
     return (
       <Screen footer={<Button label="Continue" onPress={startCompare} disabled={!bucket} />}>
         <View style={styles.tight}>
@@ -317,7 +322,7 @@ export default function RankScreen() {
           </View>
         )}
         {friends.length ? (
-          <Section title="Who was with you?">
+          <Section title="Who was with you?" hint="People who follow you back. Private profiles aren't listed.">
             <View style={styles.chips}>
               {friends.map((f) => (
                 <Chip key={f.id} label={f.name} selected={withIds.includes(f.id)} onPress={() => setWithIds((l) => flip(l, f.id))} />
@@ -325,6 +330,7 @@ export default function RankScreen() {
             </View>
           </Section>
         ) : null}
+        <OnlyMeSwitch value={onlyMe} onChange={setOnlyMe} />
       </Screen>
     );
   }

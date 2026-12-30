@@ -4,6 +4,7 @@ import { StyleSheet, TextInput, View } from 'react-native';
 
 import { ActivityCard } from '@/components/people/ActivityCard';
 import { ReportButton } from '@/components/people/ReportButton';
+import { OnlyMeSwitch } from '@/components/privacy/OnlyMeSwitch';
 import { PlaceRow } from '@/components/place/PlaceRow';
 import { Avatar } from '@/components/ui/Avatar';
 import { ConfirmRow } from '@/components/ui/Confirm';
@@ -20,7 +21,7 @@ import { Colors, Font, Radius, Space } from '@/theme';
 export default function ActivityScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { meId, user, bathroom, addComment, removeRating } = useAppStore();
+  const { meId, user, bathroom, addComment, removeRating, setVisitOnlyMe } = useAppStore();
   const { rating, comments: thread, ...view } = useVisit(id);
   const [text, setText] = useState('');
 
@@ -84,6 +85,8 @@ export default function ActivityScreen() {
         )}
         {rating.userId === meId ? (
           <View>
+            <Divider />
+            <OnlyMeSwitch value={!!rating.onlyMe} onChange={(on) => void setVisitOnlyMe(rating.id, on)} />
             <Divider />
             <LinkRow
               icon="swap-vertical"

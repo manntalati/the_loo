@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ProfileView } from '@/components/people/ProfileView';
+import { RequestsLink } from '@/components/privacy/RequestsLink';
 import { IconButton } from '@/components/ui/Button';
 import { TabHeader } from '@/components/ui/Layout';
 import { useAppStore } from '@/store/AppStore';
@@ -21,6 +22,7 @@ export default function YouScreen() {
       <TabHeader title="You">
         <IconButton icon="settings-outline" label="Settings" color={Colors.primaryText} onPress={() => router.push('/settings')} />
       </TabHeader>
+      <RequestsLink />
       <ProfileView user={me} profile={profile} city={city} onCity={setCity} />
     </View>
   );

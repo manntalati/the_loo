@@ -8,7 +8,8 @@ import { IconButton } from '@/components/ui/Button';
 import { ScoreTile } from '@/components/ui/ScoreTile';
 import { Txt } from '@/components/ui/Txt';
 import { conditionById } from '@/constants/tags';
-import { joinNames, timeAgo } from '@/lib/format';
+import { joinNames } from '@/lib/format';
+import { dayAgo } from '@/lib/privacy';
 import type { Rating } from '@/lib/types';
 import { useAppStore } from '@/store/AppStore';
 import { Colors, Radius, Space } from '@/theme';
@@ -54,8 +55,14 @@ export function ActivityCard({ rating, onBathroomPage }: { rating: Rating; onBat
             {[
               ...(onBathroomPage ? [] : [place.city]),
               ...(companions.length ? [`with ${joinNames(companions)}`] : []),
-              timeAgo(rating.createdAt),
+              dayAgo(rating.createdAt),
             ].join(' · ')}
+            {rating.onlyMe ? (
+              <>
+                {' · '}
+                <Ionicons name="lock-closed" size={12} color={Colors.inkSoft} accessibilityLabel="Only me" /> Only me
+              </>
+            ) : null}
           </Txt>
         </Pressable>
         <ScoreTile score={scoreOf(person.id, place.id)} size={42} />

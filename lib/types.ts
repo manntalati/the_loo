@@ -88,6 +88,8 @@ export interface Rating {
   /** People they went with. */
   withUserIds?: string[];
   createdAt: string;
+  /** Nobody else can see this visit. Only ever set on my own. */
+  onlyMe?: boolean;
   /** What the server worked out from their list. Mine comes from my list: see lib/ranking.ts. */
   score?: number;
 }
@@ -140,6 +142,8 @@ export interface User {
   color?: string;
   /** Bathrooms they show off first, at most MAX_FAVORITES. */
   favoriteIds?: string[];
+  /** Only people they've let follow them see where they go. */
+  private?: boolean;
 }
 
 export const MAX_FAVORITES = 3;

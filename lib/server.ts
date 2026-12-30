@@ -1,6 +1,9 @@
+import * as Crypto from 'expo-crypto';
+
 import { PLACE_TYPE_IDS } from '@/constants/places';
 import { absorb, type Cache, type Found } from '@/lib/cache';
 import type { LatLng } from '@/lib/geo';
+import { NO_PRIVACY, type Privacy } from '@/lib/privacy';
 import { emptyRanking } from '@/lib/ranking';
 import { supabase } from '@/lib/supabase';
 import type {
@@ -40,6 +43,7 @@ export interface ServerState extends Cache {
   reportedIds: string[];
   /** I can act on other people's reports. */
   isModerator: boolean;
+  privacy: Privacy;
 }
 
 export type Mine = Omit<ServerState, keyof Cache>;
@@ -56,6 +60,7 @@ const nothingOfMine = (): Mine => ({
   blocked: [],
   reportedIds: [],
   isModerator: false,
+  privacy: NO_PRIVACY,
 });
 
 export const emptyServerState = (): ServerState => ({
@@ -159,23 +164,43 @@ const toCode = (r: Row): DoorCode => ({
   votes: r.votes,
 });
 
-const photoUrl = (path: string) => db().storage.from('photos').getPublicUrl(path).data.publicUrl;
+// Photos open only through links that run out, and the server makes one only for a photo
+// this person may see. A link is reused while it lasts, so a picture isn't downloaded twice.
+const LINK_SECONDS = 3600;
+const links = new Map<string, { url: string; until: number }>();
+
+/** Gets links for every photo in an answer, before it's turned into things for the store. */
+async function openPhotos(row: Row) {
+  const paths = [...(row.visits ?? []), ...(row.people ?? [])].flatMap((x: Row) => x.photo_path ?? x.avatar_path ?? []);
+  const soon = Date.now() + 10 * 60_000;
+  const wanted = [...new Set<string>(paths)].filter((path) => !((links.get(path)?.until ?? 0) > soon));
+  if (!wanted.length) return;
+  const until = Date.now() + LINK_SECONDS * 1000;
+  // Without its photos a screen is still worth showing.
+  const { data } = await db().storage.from('photos').createSignedUrls(wanted, LINK_SECONDS);
+  for (const { path, signedUrl } of data ?? []) if (path && signedUrl) links.set(path, { url: signedUrl, until });
+}
+
+/** The plain address won't open, but it still says which photo it is. */
+const photoUrl = (path: string) => links.get(path)?.url ?? db().storage.from('photos').getPublicUrl(path).data.publicUrl;
 
 /** Our storage path for a photo already on the server, or null for one still on the phone. */
 function photoPath(uri: string): string | null {
-  const base = photoUrl('');
-  return uri.startsWith(base) ? decodeURIComponent(uri.slice(base.length)).replace(/^\/+/, '') : null;
+  const path = /\/storage\/v1\/object\/(?:public|sign)\/photos\/([^?]+)/.exec(uri)?.[1];
+  return path ? decodeURIComponent(path) : null;
 }
 
 const toUser = (p: Row): User => ({
   id: p.id,
   name: p.name,
   handle: p.handle,
-  city: p.city,
+  // Not sent for a private profile I don't follow.
+  city: p.city ?? '',
   bio: p.bio,
   avatarUri: p.avatar_path ? photoUrl(p.avatar_path) : undefined,
   color: p.color,
   favoriteIds: p.favorite_ids,
+  private: p.private || undefined,
 });
 
 const toRating = (r: Row): Rating => ({
@@ -188,6 +213,7 @@ const toRating = (r: Row): Rating => ({
   photoUri: r.photo_path ? photoUrl(r.photo_path) : undefined,
   withUserIds: r.with_user_ids.length ? r.with_user_ids : undefined,
   createdAt: r.created_at,
+  onlyMe: r.only_me || undefined,
   score: r.score,
 });
 
@@ -248,6 +274,7 @@ function toFound(row: Row, within?: Found['within']): Found {
 
 async function page(fn: string, args: Row = {}): Promise<Page> {
   const row = await must<Row>(db().rpc(fn, args));
+  await openPhotos(row);
   return {
     ids: row.ids ?? [],
     next: row.next ?? null,
@@ -291,12 +318,17 @@ export interface Home {
 
 /** What the app needs as soon as it opens: me, my list and who I follow. */
 export async function loadHome(userId: string | null): Promise<Home> {
-  const [row, blocked] = await Promise.all([must<Row>(db().rpc('home')), userId ? must(db().rpc('list_blocked')) : []]);
+  const [row, blocked, privacy] = await Promise.all([
+    must<Row>(db().rpc('home')),
+    userId ? must(db().rpc('list_blocked')) : [],
+    userId ? must<Row>(db().rpc('my_privacy')) : null,
+  ]);
   // An expired session gets a signed-out answer.
   if (!userId || !row.following) {
     if (userId) throw new Error('Not signed in');
     return { found: toFound(row), mine: { ...nothingOfMine(), removedPlaceIds: row.removed } };
   }
+  await openPhotos(row);
   const claims: { id: string; status: string }[] = row.claims;
   return {
     found: toFound(row),
@@ -312,6 +344,7 @@ export async function loadHome(userId: string | null): Promise<Home> {
       blocked: blocked.map(({ id, name, handle, city }) => ({ id, name, handle, city })),
       reportedIds: row.reported,
       isModerator: row.moderator,
+      privacy: privacy ? { onlyMe: privacy.only_me, requested: privacy.requested, waiting: privacy.waiting, added: privacy.added } : NO_PRIVACY,
     },
   };
 }
@@ -353,10 +386,10 @@ export async function updateProfile(id: string, { avatarUri, favoriteIds, ...pla
   if (favoriteIds) row.favorite_ids = favoriteIds;
   const newAvatar = avatarUri !== before.avatarUri;
   if (newAvatar) {
-    row.avatar_path = avatarUri ? (photoPath(avatarUri) ?? (await uploadPhoto(id, 'avatar', avatarUri))) : null;
+    row.avatar_path = avatarUri ? (photoPath(avatarUri) ?? (await uploadPhoto(id, avatarUri, 'avatar-'))) : null;
   }
   await must(db().from('profiles').update(row).eq('id', id));
-  if (newAvatar) await removePhoto(before.avatarUri);
+  if (newAvatar) await replacePhoto(before.avatarUri, row.avatar_path);
 }
 
 /** Moderators can delete anything. Others, a place they added that nobody else has used. */
@@ -394,11 +427,12 @@ const PHOTO_TYPES: Record<string, string> = {
   'image/heic': 'heic',
 };
 
-async function uploadPhoto(userId: string, name: string, uri: string): Promise<string> {
+/** The name says nothing about when or where: people who see the photo can see its name. */
+async function uploadPhoto(userId: string, uri: string, prefix = ''): Promise<string> {
   const file = await fetch(uri);
   const claimed = file.headers.get('content-type') ?? '';
   const contentType = PHOTO_TYPES[claimed] ? claimed : 'image/jpeg';
-  const path = `${userId}/${name}-${Date.now()}.${PHOTO_TYPES[contentType]}`;
+  const path = `${userId}/${prefix}${Crypto.randomUUID()}.${PHOTO_TYPES[contentType]}`;
   await must<unknown>(db().storage.from('photos').upload(path, await file.arrayBuffer(), { contentType }));
   return path;
 }
@@ -409,9 +443,14 @@ async function removePhoto(uri: string | undefined) {
   if (path) await db().storage.from('photos').remove([path]);
 }
 
+/** Clears the old photo, unless it's the same one by another link. */
+async function replacePhoto(before: string | undefined, path: string | null) {
+  if (before && photoPath(before) !== path) await removePhoto(before);
+}
+
 export async function rank(rating: Rating, bucket: Bucket, index: number, previousPhoto?: string) {
   const path = rating.photoUri
-    ? (photoPath(rating.photoUri) ?? (await uploadPhoto(rating.userId, rating.id, rating.photoUri)))
+    ? (photoPath(rating.photoUri) ?? (await uploadPhoto(rating.userId, rating.photoUri)))
     : null;
   await call('rank_bathroom', {
     p_id: rating.id,
@@ -424,7 +463,8 @@ export async function rank(rating: Rating, bucket: Bucket, index: number, previo
     p_photo_path: path,
     p_with_user_ids: rating.withUserIds ?? [],
   });
-  if (previousPhoto !== rating.photoUri) await removePhoto(previousPhoto);
+  if (rating.onlyMe != null) await setVisitOnlyMe(rating.id, rating.onlyMe);
+  await replacePhoto(previousPhoto, path);
 }
 
 export async function unrank(rating: Rating) {
@@ -469,6 +509,7 @@ export const report = (type: ReportTarget, id: string, reason: ReportReason, not
 
 export async function openReports(): Promise<OpenReport[]> {
   const rows = await must(db().rpc('list_reports'));
+  await openPhotos({ visits: rows });
   return rows.map((r) => ({
     type: r.target_type,
     targetId: r.target_id,
@@ -505,3 +546,17 @@ export async function deleteAccount(userId: string) {
   await clearPhotos(userId);
   await call('delete_account');
 }
+
+// Privacy ---------------------------------------------------------------------
+
+export const hasServer = supabase != null;
+
+export const setPrivate = (on: boolean) => call('set_private', { p_on: on });
+export const setNewVisitsOnlyMe = (me: string, onlyMe: boolean) =>
+  must(db().from('privacy_settings').upsert({ user_id: me, only_me: onlyMe }));
+export const setVisitOnlyMe = (id: string, onlyMe: boolean) => call('set_visit_only_me', { p_visit_id: id, p_only_me: onlyMe });
+export const requestFollow = (them: string) => call('request_follow', { p_user_id: them });
+export const approveFollower = (them: string) => call('approve_follow', { p_user_id: them });
+/** Taking back my own request, or declining someone's. */
+export const dropRequest = (from: string, to: string) => must(db().from('follow_requests').delete().match({ requester_id: from, target_id: to }));
+export const requestsPage = (after: Cursor | null) => page('requests_page', { p_after: after });
