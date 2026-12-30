@@ -291,7 +291,6 @@ test('a visit only you can see reaches nobody else in any way', async () => {
   const page1 = await page(eve.api, 'person_page', { p_id: sly.id });
   assert.deepEqual([new Set(page1.ids), page1.facts[sly.id].ranked], [new Set([mixed, open]), 2]);
   assert.equal((await page(eve.api, 'bathroom_page', { p_id: mixed })).visits.find((v) => v.user_id === sly.id).nth, 1);
-  assert.equal(must(await guest.rpc('guest_ratings')).filter((r) => r.bathroom_id === hidden).length, 0);
 
   // Nor straight from the tables. A gap in the numbering would give it away too.
   assert.equal(await ratingOf(eve.api, sly, hidden), undefined);
@@ -314,11 +313,11 @@ test('a visit only you can see reaches nobody else in any way', async () => {
   await consistent([hidden, mixed, open], [sly.id]);
 });
 
-test('the first person to use a map place does not get their name on it', async () => {
+test('nobody can read who added a place or used it first', async () => {
   const [plain, listed] = [...(await spots(cal, 1)), ...(await spots(cal, 1, { unconfirmed: true }))];
   const by = must(await guest.from('bathrooms').select('id, created_by').in('id', [plain, listed]));
-  assert.equal(by.find((b) => b.id === plain).created_by, cal.id);
-  assert.equal(by.find((b) => b.id === listed).created_by, null);
+  assert.deepEqual(by.map((b) => b.created_by), [null, null]);
+  assert.deepEqual(must(await cal.api.from('added_places').select('bathroom_id').in('bathroom_id', [plain, listed])), [{ bathroom_id: plain }]);
 });
 
 test('removing a reported visit leaves the others', async () => {

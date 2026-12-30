@@ -113,6 +113,8 @@ test('a bad answer goes away with whoever removes it, and the one before comes b
   const eve = await member('heve');
   must(await set(eve, id, 'Mo-Su 00:00-00:30'));
   must(await ana.api.rpc('report_content', { p_type: 'bathroom', p_id: id, p_reason: 'wrong', p_note: 'Those hours are made up' }));
+  const [reported] = must(await admin.from('reports').select('copy').eq('target_id', id));
+  assert.match(reported.copy, /Hours: /);
   must(await admin.from('profiles').delete().eq('id', eve.id));
   assert.equal((await shown(guest, id)).hours, WEEKDAYS);
 

@@ -38,6 +38,8 @@ export default function SettingsScreen() {
         <Divider />
         <LinkRow icon="storefront-outline" title="For businesses" detail="Promote your bathroom" onPress={() => router.push('/business')} />
         <Divider />
+        <LinkRow icon="lock-closed-outline" title="Privacy" detail={me.private ? 'Private profile' : 'Public profile'} onPress={() => router.push('/privacy')} />
+        <Divider />
         <LinkRow icon="ban-outline" title="Blocked people" detail={blocked.length ? String(blocked.length) : 'Nobody'} onPress={() => router.push('/blocked')} />
         <Divider />
         <LinkRow icon="notifications-outline" title="Notifications" detail="Choose what you hear about" onPress={() => router.push('/notifications/settings')} />

@@ -176,6 +176,8 @@ export interface User {
   color?: string;
   /** Bathrooms they show off first, at most MAX_FAVORITES. */
   favoriteIds?: string[];
+  /** Only people they've let follow them see where they go. */
+  private?: boolean;
 }
 
 export const MAX_FAVORITES = 3;

@@ -41,7 +41,8 @@ grant select, update (seen_at) on public.notifications to authenticated;
 create policy "read own notifications" on public.notifications for select to authenticated using (
   user_id = (select auth.uid())
   and withdrawn_at is null
-  and exists (select 1 from public.profiles p where p.id = actor_id)
+  -- Not whether I can read their profile: a request often comes from someone private.
+  and actor_id not in (select private.hidden_users())
   -- Someone else's visit, which they may since have hidden from you.
   and (kind <> 'tag' or exists (select 1 from public.visits v where v.id = subject_id)));
 create policy "mark own notifications seen" on public.notifications for update to authenticated
@@ -182,6 +183,26 @@ begin
 end $$;
 create trigger forget_notifications after insert on public.blocks for each row execute function private.forget_notifications();
 
+/*
+ * Follow requests. approve_follow adds the follow before it takes the request away, so if
+ * there's a follow by then it was approved. Declining tells nobody.
+ */
+create function private.notify_request() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op = 'INSERT' then
+    perform private.notify(new.target_id, 'request', new.requester_id);
+  else
+    perform private.unnotify(old.target_id, 'request', old.requester_id);
+    if exists (select 1 from public.follows where follower_id = old.requester_id and followee_id = old.target_id) then
+      perform private.notify(old.requester_id, 'accepted', old.target_id);
+    end if;
+  end if;
+  return null;
+end $$;
+create trigger notify_request after insert or delete on public.follow_requests
+  for each row execute function private.notify_request();
+
 -- Reading them ---------------------------------------------------------------
 
 /* Mine, with everyone who liked one visit or saved one guide on a single line. */
@@ -249,7 +270,7 @@ end $$;
 
 revoke execute on function
   private.notify(uuid, text, uuid, uuid), private.unnotify(uuid, text, uuid, uuid), private.notify_added(), private.notify_removed(),
-  private.notify_tagged(), private.forget_notifications(), private.notification_lines()
+  private.notify_tagged(), private.notify_request(), private.forget_notifications(), private.notification_lines()
 from public;
 revoke execute on function public.notifications_unread(), public.notifications_page(jsonb), public.see_notifications(uuid[]) from public, anon;
 grant execute on function

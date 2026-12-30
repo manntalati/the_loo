@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { OnlyMeMark } from '@/components/privacy/OnlyMeMark';
 import { TapSummary } from '@/components/rank/TapRow';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Confirm } from '@/components/ui/Confirm';
@@ -40,7 +41,10 @@ export function MyVisits({ visits, count }: { visits: Rating[]; count: number })
               >
                 <ScoreTile score={v.score} size={42} />
                 <View style={styles.what}>
-                  <Txt variant="strong">{dayLabel(v.day)}</Txt>
+                  <Txt variant="strong">
+                    {dayLabel(v.day)}
+                    {v.onlyMe ? <OnlyMeMark /> : null}
+                  </Txt>
                   {v.taps ? <TapSummary taps={v.taps} /> : null}
                   {v.caption ? <Txt variant="meta">{v.caption}</Txt> : null}
                 </View>

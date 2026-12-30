@@ -71,6 +71,7 @@ export function sentence(line: Notification, names: string[]): { who: string; di
 export function opens(line: Notification) {
   if (line.visit) return `/activity/${line.visit}` as const;
   if (line.guide) return `/guide/${line.guide}` as const;
+  if (line.kind === 'request') return '/requests' as const;
   return `/user/${line.actors[0]}` as const;
 }
 

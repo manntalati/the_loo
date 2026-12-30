@@ -126,12 +126,6 @@ begin
     values (p_bathroom_id, p_kind, uid, p_still, clock_timestamp())
     on conflict (bathroom_id, kind, user_id) do update set still = excluded.still, at = excluded.at;
 
-  -- The app adds a map place as its first user's. Members can read that, and here it would
-  -- say who made the report. Nobody owns a map place, so nothing is lost.
-  update public.bathrooms b set created_by = null
-    where b.id = p_bathroom_id and b.created_by = uid
-      and (b.unconfirmed or b.id::text like '05300000-000_-8000-8000-%' or exists (select 1 from public.places p where p.id = b.id));
-
   if p_still and not exists (
     select 1 from jsonb_array_elements(public.status_for(array[p_bathroom_id])) s where s ->> 'kind' = p_kind
   ) then

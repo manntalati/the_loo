@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 
@@ -68,6 +69,7 @@ export default function ReportsScreen() {
 }
 
 function ReportCard({ report, onResolve }: { report: OpenReport; onResolve: (r: OpenReport, o: Outcome) => Promise<void> }) {
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const { label } = REPORT_TARGETS[report.type];
@@ -114,6 +116,14 @@ function ReportCard({ report, onResolve }: { report: OpenReport; onResolve: (r: 
               style={styles.flex}
             />
           </View>
+          {report.type === 'bathroom' ? (
+            <>
+              <Button kind="quiet" label="Change or remove its hours" disabled={busy} onPress={() => router.push(`/hours/${report.targetId}`)} />
+              <Txt variant="meta" tone="soft">
+                Removing takes the whole place off, for everyone.
+              </Txt>
+            </>
+          ) : null}
           {report.type === 'profile' ? (
             <Txt variant="meta" tone="soft">
               Clearing takes off their photo and bio.

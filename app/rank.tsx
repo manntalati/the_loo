@@ -3,6 +3,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Image, Pressable, StyleSheet, View } from 'react-native';
 
+import { OnlyMeSwitch } from '@/components/privacy/OnlyMeSwitch';
 import { NewPlaceForm, type PlaceDraft } from '@/components/rank/NewPlaceForm';
 import { TapRow } from '@/components/rank/TapRow';
 import { PlaceRow } from '@/components/place/PlaceRow';
@@ -22,6 +23,7 @@ import { formatScore, ordinal, plural } from '@/lib/format';
 import { distanceMeters } from '@/lib/geo';
 import { choosePhoto, UNREADABLE_PHOTO } from '@/lib/photo';
 import { likelySame } from '@/lib/places';
+import { canName } from '@/lib/privacy';
 import { TAP_KEYS, answerSearch, flatten, nextOpponent, startSearch, tiesWith, type Answer, type Search } from '@/lib/ranking';
 import type { Bathroom, Taps } from '@/lib/types';
 import { cityAt } from '@/lib/area';
@@ -40,6 +42,7 @@ interface VisitForm {
   caption: string;
   photoUri?: string;
   withIds: string[];
+  onlyMe: boolean;
 }
 
 /** Pick a place, say how it was in four taps, get a score. */
@@ -92,6 +95,7 @@ export default function RankScreen() {
     caption: today?.caption ?? '',
     photoUri: today?.photoUri,
     withIds: today?.withUserIds ?? [],
+    onlyMe: today ? !!today.onlyMe : store.privacy.onlyMe,
     ...changes,
   };
   const { taps, amenities, conditions, photoUri, withIds } = form;
@@ -159,7 +163,7 @@ export default function RankScreen() {
       caption: form.caption.trim() || undefined,
       photoUri,
       withUserIds: withIds.length ? withIds : undefined,
-      onlyMe: today?.onlyMe,
+      onlyMe: form.onlyMe || undefined,
     });
     const before = store.myPlace(place.id);
     const settled = before?.score === visit.place.score && before.onlyMe === visit.place.onlyMe;
@@ -287,7 +291,7 @@ export default function RankScreen() {
         </Screen>
       );
     }
-    const friends = (store.follows[store.meId] ?? []).flatMap((id) => store.user(id) ?? []);
+    const friends = (store.follows[store.meId] ?? []).flatMap((id) => store.user(id) ?? []).filter((f) => canName(f, store.factsFor(f.id).followsMe));
     return (
       <Screen
         footer={
@@ -340,7 +344,7 @@ export default function RankScreen() {
           </View>
         )}
         {friends.length ? (
-          <Section title="Who was with you?">
+          <Section title="Who was with you?" hint="People who follow you back. Private profiles aren't listed.">
             <View style={styles.chips}>
               {friends.map((f) => (
                 <Chip key={f.id} label={f.name} selected={withIds.includes(f.id)} onPress={() => change({ withIds: flip(withIds, f.id) })} />
@@ -348,6 +352,7 @@ export default function RankScreen() {
             </View>
           </Section>
         ) : null}
+        <OnlyMeSwitch value={form.onlyMe} onChange={(onlyMe) => change({ onlyMe })} />
       </Screen>
     );
   }

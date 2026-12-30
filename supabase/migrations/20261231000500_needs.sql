@@ -58,9 +58,8 @@ create trigger count_answers after insert or update or delete on public.amenity_
 /*
  * Says whether a bathroom has something. null takes the answer back.
  *
- * A map place nobody has used yet gets its row in bathrooms here, not from the app, so
- * that created_by stays empty. Members can read created_by, and next to a count of one
- * it would say who answered. `p_place` is the phone's copy, for places we don't list.
+ * A map place nobody has used yet gets its row in bathrooms here, not from the app.
+ * `p_place` is the phone's copy, for places we don't list.
  */
 create function public.answer_amenity(p_bathroom_id uuid, p_amenity text, p_has boolean, p_place jsonb default null) returns void
 language plpgsql security definer set search_path = '' as $$

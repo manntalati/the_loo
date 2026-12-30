@@ -11,10 +11,18 @@ const unread = async (who) => must(await who.api.rpc('notifications_unread'));
 const see = async (who, list) => must(await who.api.rpc('see_notifications', { p_ids: list.map((l) => l.last) }));
 const kinds = async (who) => (await lines(who)).map((l) => l.kind).sort();
 
+/** Only people who follow you can be named on your visit. Quietly, so the follow isn't news here. */
+async function followBack(who, ids) {
+  for (const id of ids) {
+    const { error } = await admin.from('follows').insert({ follower_id: id, followee_id: who.id });
+    if (!error) must(await admin.from('notifications').delete().eq('user_id', who.id).eq('actor_id', id).eq('kind', 'follow'));
+  }
+}
 /** A visit, made directly so these tests don't depend on how the app makes one. */
 async function visit(who, extra = {}) {
   const [id, place] = [randomUUID(), randomUUID()];
   must(await who.api.from('bathrooms').insert({ id: place, venue: `Spot ${run}`, name: 'Main', place_type: 'cafe', city: 'Peru', lat: 41, lng: -89, created_by: who.id }));
+  await followBack(who, extra.with_user_ids ?? []);
   must(await admin.from('visits').insert({ id, user_id: who.id, bathroom_id: place, score: 8, with_user_ids: [], ...extra }));
   return id;
 }
@@ -148,9 +156,9 @@ test('blocking clears what was there and stops anything new, both ways', async (
   assert.deepEqual(await lines(bob), []);
 
   // However it's done: these skip the rules that would refuse them.
+  must(await admin.from('follows').insert({ follower_id: bob.id, followee_id: ann.id }));
   await visit(bob, { with_user_ids: [ann.id] });
   await visit(ann, { with_user_ids: [bob.id] });
-  must(await admin.from('follows').insert({ follower_id: bob.id, followee_id: ann.id }));
   must(await save(bob, await guide(ann)));
   assert.equal(await unread(ann), 1);
   assert.equal(await unread(bob), 0);
@@ -169,6 +177,7 @@ test('a visit only for its owner tells nobody, from the start or later', async (
   assert.deepEqual(await lines(bob), []);
   assert.equal(await unread(bob), 0);
   refused(await bob.api.from('notifications').select('*'), 'reading it directly');
+  await followBack(ann, [cat.id]);
   await change({ with_user_ids: [bob.id, cat.id] });
   assert.deepEqual(await lines(cat), [], 'added while hidden');
 
@@ -237,4 +246,29 @@ test('they come a page at a time, and only the newest 200 from the last 90 days 
 
   must(await admin.from('notifications').update({ created_at: at(91 * 1440) }).eq('user_id', ann.id));
   assert.equal(await unread(ann), 0, 'too old to show');
+});
+
+test('a request is news to the person asked, and a yes to the person who asked', async () => {
+  const [ann, bob, cat] = await people('asked', 'asker', 'nope');
+  for (const who of [ann, bob]) must(await who.api.rpc('set_private', { p_on: true }));
+  // Ann can't open Bob's profile, but she still hears that he asked.
+  assert.equal(must(await bob.api.rpc('request_follow', { p_user_id: ann.id })), 'requested');
+  must(await cat.api.rpc('request_follow', { p_user_id: ann.id }));
+  assert.deepEqual(await kinds(ann), ['request', 'request']);
+  const { people: who } = must(await ann.api.rpc('notifications_page'));
+  assert.deepEqual(who.map((p) => p.id).sort(), [bob.id, cat.id].sort());
+  assert.ok(who.find((p) => p.id === bob.id).city === undefined, 'a name, and not where he lives');
+
+  must(await ann.api.rpc('approve_follow', { p_user_id: bob.id }));
+  must(await ann.api.from('follow_requests').delete().eq('requester_id', cat.id).eq('target_id', ann.id));
+  assert.deepEqual(await kinds(bob), ['accepted']);
+  assert.deepEqual(await kinds(cat), [], 'nobody is told about a no');
+  assert.deepEqual((await kinds(ann)).filter((k) => k === 'request'), []);
+});
+
+test('someone private can like a visit without going unnoticed', async () => {
+  const [ann, bob] = await people('liked', 'shy');
+  must(await bob.api.rpc('set_private', { p_on: true }));
+  must(await like(bob, await visit(ann)));
+  assert.deepEqual(await kinds(ann), ['like']);
 });

@@ -144,7 +144,8 @@ test("reporting a map place nobody has used doesn't show who was there", async (
   assert.equal(must(await ben.api.from('bathrooms').select('created_by').eq('id', map).single()).created_by, null);
   const added = await place();
   must(await say(ana, added, 'closed'));
-  assert.equal(must(await ben.api.from('bathrooms').select('created_by').eq('id', added).single()).created_by, ana.id, 'one she added stays hers');
+  assert.equal(must(await ben.api.from('bathrooms').select('created_by').eq('id', added).single()).created_by, null);
+  assert.equal(must(await ana.api.from('added_places').select('user_id').eq('bathroom_id', added)).length, 1, 'one she added stays hers');
 });
 
 test('there is a limit to how many places one person can report', async () => {

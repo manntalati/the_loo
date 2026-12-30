@@ -35,6 +35,7 @@ import type { Page, ProfileChanges, ServerState } from '@/lib/server';
 import { isMapPlace } from '@/lib/restrooms';
 import { mergePlaces } from '@/lib/places';
 import { totalsFrom, withMine, type Score } from '@/lib/totals';
+import { hideLocked, isLocked } from '@/lib/privacy';
 import { hideContent } from '@/lib/visibility';
 import { resetDemoStatus } from '@/lib/statusDemo';
 import { supabase } from '@/lib/supabase';
@@ -54,6 +55,7 @@ import type {
   Totals,
   User,
 } from '@/lib/types';
+import { privacyActions } from '@/store/privacyActions';
 
 // The app's one source of truth. With a server configured (lib/supabase.ts), it starts
 // with what's mine, each screen adds what it shows (see views.ts), and every action
@@ -413,7 +415,7 @@ function useSyncedState() {
 function useStoreValue() {
   const { state: everything, latest, commit, replace, sync, ready, startFailed, notice } = useSyncedState();
   const state = useMemo(
-    () => hideContent(everything, everything.blocked.map((u) => u.id), everything.reportedIds),
+    () => hideLocked(hideContent(everything, everything.blocked.map((u) => u.id), everything.reportedIds), everything.meId),
     [everything],
   );
   const { meId } = state;
@@ -527,7 +529,7 @@ function useStoreValue() {
        */
       canDelete: ({ id, createdBy, unconfirmed }: Bathroom): 'yes' | 'used' | 'no' => {
         if (state.isModerator) return 'yes';
-        if (!meId || createdBy !== meId || unconfirmed || isMapPlace(id)) return 'no';
+        if (!meId || (createdBy !== meId && !state.privacy.added.includes(id)) || unconfirmed || isMapPlace(id)) return 'no';
         return totals[id]?.count ? 'used' : 'yes';
       },
       isFollowing: (userId: string) => following.has(userId),
@@ -566,7 +568,10 @@ function useStoreValue() {
       return commit((s) => ({ [key]: toggle(s[key], id) }), () => save(me(), id, on));
     };
 
+    const privacy = privacyActions(commit, latest);
+
     return {
+      ...privacy,
       /** Takes only what changed. Something set to undefined is cleared. */
       saveProfile: (changes: ProfileChanges) => {
         const id = me();
@@ -703,6 +708,7 @@ function useStoreValue() {
 
       toggleFollow: (them: string) => {
         const userId = me();
+        if (isLocked(latest.current.users.find((u) => u.id === them), userId, latest.current.follows[userId] ?? [])) return privacy.toggleRequest(them);
         const on = !latest.current.follows[userId]?.includes(them);
         return commit(
           (s) => {

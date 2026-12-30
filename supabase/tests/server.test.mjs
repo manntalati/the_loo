@@ -54,9 +54,7 @@ test('ranking several places at the same moment never collides', async () => {
 
 test('signed-out visitors get scores for the map and nothing about people', async () => {
   assert.ok(must(await guest.from('bathrooms').select('id')).length >= 4);
-  const rows = must(await guest.rpc('guest_ratings'));
-  assert.ok(rows.length > 0);
-  assert.deepEqual(Object.keys(rows[0]).sort(), ['amenities', 'bathroom_id', 'bucket', 'position', 'rater']);
+  refused(await guest.rpc('guest_ratings'), "everyone's lists under a code name");
   for (const table of ['profiles', 'ratings', 'follows', 'likes', 'comments', 'guides', 'door_codes', 'app_settings']) {
     refused(await guest.from(table).select('*'), `guest reading ${table}`);
   }

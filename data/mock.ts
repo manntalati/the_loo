@@ -28,7 +28,7 @@ export const seedUsers = (): User[] => [
   { id: 'u-jordan', name: 'Jordan Ellis', handle: 'jellis', city: 'Chicago', bio: 'Theaters, hotels, anywhere with marble.', color: 'lilac' },
   { id: 'u-sam', name: 'Sam Okafor', handle: 'samo', city: 'New York', bio: 'Two kids. I know every changing table in Midtown.' },
   { id: 'u-mei', name: 'Mei Tanaka', handle: 'meit', city: 'San Francisco', bio: 'Bidet or bust.', color: 'sky' },
-  { id: 'u-theo', name: 'Theo Lindqvist', handle: 'theol', city: 'Chicago' },
+  { id: 'u-theo', name: 'Theo Lindqvist', handle: 'theol', city: 'Chicago', private: true },
 ];
 
 type BathroomSeed = Omit<Bathroom, 'createdAt' | 'createdBy'>;

@@ -33,6 +33,7 @@ test('opens the thing it is about', () => {
   assert.equal(opens(line({ kind: 'comment', visit: 'v1', comment: 'c' })), '/activity/v1');
   assert.equal(opens(line({ kind: 'guide', guide: 'g1' })), '/guide/g1');
   assert.equal(opens(line({ kind: 'accepted' })), '/user/u-ben');
+  assert.equal(opens(line({ kind: 'request' })), '/requests');
 });
 
 test('leaves out what it cannot open or does not know', () => {

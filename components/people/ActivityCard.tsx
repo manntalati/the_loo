@@ -3,12 +3,14 @@ import { useRouter } from 'expo-router';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 
 import { ReportButton } from '@/components/people/ReportButton';
+import { OnlyMeMark } from '@/components/privacy/OnlyMeMark';
 import { Avatar } from '@/components/ui/Avatar';
 import { IconButton } from '@/components/ui/Button';
 import { ScoreTile } from '@/components/ui/ScoreTile';
 import { Txt } from '@/components/ui/Txt';
 import { conditionById } from '@/constants/tags';
-import { joinNames, ordinal, timeAgo } from '@/lib/format';
+import { joinNames, ordinal } from '@/lib/format';
+import { dayAgo } from '@/lib/privacy';
 import type { Rating } from '@/lib/types';
 import { useAppStore } from '@/store/AppStore';
 import { Colors, Radius, Space } from '@/theme';
@@ -55,8 +57,9 @@ export function ActivityCard({ rating, onBathroomPage }: { rating: Rating; onBat
               ...(onBathroomPage ? [] : [place.city]),
               ...(rating.nth > 1 ? [`${ordinal(rating.nth)} visit`] : []),
               ...(companions.length ? [`with ${joinNames(companions)}`] : []),
-              timeAgo(rating.createdAt),
+              dayAgo(rating.createdAt),
             ].join(' · ')}
+            {rating.onlyMe ? <OnlyMeMark /> : null}
           </Txt>
         </Pressable>
         <ScoreTile score={rating.score} size={42} />
