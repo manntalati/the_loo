@@ -2,6 +2,7 @@ import { PLACE_TYPE_IDS } from '@/constants/places';
 import { absorb, type Cache, type Found } from '@/lib/cache';
 import type { LatLng } from '@/lib/geo';
 import { emptyRanking } from '@/lib/ranking';
+import type { Notification, NotificationKind } from '@/lib/notifications';
 import { supabase } from '@/lib/supabase';
 import type {
   Bathroom,
@@ -505,3 +506,21 @@ export async function deleteAccount(userId: string) {
   await clearPhotos(userId);
   await call('delete_account');
 }
+
+// Notifications --------------------------------------------------------------
+
+/** A page of them. The lines come beside it, since nothing else in the store needs them. */
+export async function notificationsPage(after: Cursor | null): Promise<{ page: Page; lines: Notification[] }> {
+  const row = await must<Row>(db().rpc('notifications_page', { p_after: after }));
+  return {
+    page: { ids: row.ids, next: row.next ?? null, guideIds: [], areas: [], match: null, total: 0, found: toFound({ people: row.people }) },
+    lines: row.lines,
+  };
+}
+export const unreadNotifications = () => must<number>(db().rpc('notifications_unread'));
+/** Takes each line's `last`. Resolves to how many are still new. */
+export const seeNotifications = (ids: string[]) => must<number>(db().rpc('see_notifications', { p_ids: ids }));
+export const mutedNotifications = async () =>
+  (await must(db().from('muted_notifications').select('kind'))).map((r) => r.kind as NotificationKind);
+export const muteNotifications = (me: string, kind: NotificationKind, off: boolean) =>
+  link('muted_notifications', { user_id: me, kind }, off);

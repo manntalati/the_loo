@@ -88,7 +88,7 @@ const RATINGS: RatingSeed[] = [
   ['b-prairie', 'u-alex', 0.1, ['paper-towels', 'changing-table', 'accessible'], ['spotless', 'stocked'], 'A gas station bathroom with fresh flowers. I bought a coffee out of respect.'],
   ['b-kernel', 'u-priya', 0.6, ['single-occupancy', 'gender-neutral', 'plush-tp'], ['smells-great', 'no-line'], 'Good soap. Suspiciously good soap.'],
   ['b-juniper', 'u-jordan', 1.2, ['plush-tp', 'single-occupancy', 'accessible'], ['spotless', 'smells-great'], 'Rolled cloth towels. Nobody asked if I was a guest.', ['u-theo']],
-  ['b-secondcup', 'u-alex', 2, ['hand-dryer'], ['stocked'], 'Steep stairs, decent payoff.'],
+  ['b-secondcup', 'u-alex', 2, ['hand-dryer'], ['stocked'], 'Steep stairs, decent payoff.', [ME]],
   ['b-bryant', 'u-sam', 2.4, ['changing-table', 'accessible', 'paper-towels'], ['spotless', 'long-line'], 'There is an attendant and classical music. The line moves fast.'],
   ['b-krannert', ME, 3, ['plush-tp', 'accessible'], ['spotless'], 'Go at intermission minus five.'],
   ['b-fogline', 'u-mei', 3.5, ['bidet', 'single-occupancy', 'gender-neutral'], ['spotless'], 'Heated seat. Heated. Seat.'],
@@ -151,6 +151,7 @@ export const seedComments = (): Comment[] => [
   { id: 'c-1', ratingId: 'r-b-prairie-u-alex', userId: 'u-priya', text: 'Real flowers or fake flowers?', createdAt: daysAgo(0.08) },
   { id: 'c-2', ratingId: 'r-b-prairie-u-alex', userId: 'u-alex', text: 'Real. I checked.', createdAt: daysAgo(0.05) },
   { id: 'c-3', ratingId: 'r-b-juniper-u-jordan', userId: 'u-alex', text: 'Adding this to my Chicago list.', createdAt: daysAgo(1) },
+  { id: 'c-4', ratingId: `r-b-krannert-${ME}`, userId: 'u-priya', text: 'Minus five is exactly right.', createdAt: daysAgo(2.5) },
 ];
 
 const LIKES: Record<string, string[]> = {
