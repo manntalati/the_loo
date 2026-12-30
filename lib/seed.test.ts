@@ -8,6 +8,7 @@ import {
   seedPromotions,
   seedRankings,
   seedRatings,
+  seedStatus,
 } from '../data/mock.ts';
 import { flatten } from './ranking.ts';
 
@@ -26,6 +27,7 @@ test('demo guides, codes and promotions point at bathrooms that exist', () => {
     ...seedGuides().flatMap((g) => g.stops.map((s) => s.bathroomId)),
     ...seedCodes().map((c) => c.bathroomId),
     ...seedPromotions().map((p) => p.bathroomId),
+    ...seedStatus().map((v) => v.bathroomId),
   ];
   assert.deepEqual(used.filter((id) => !ids.has(id)), []);
 });

@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { StatusNote } from '@/components/status/StatusNote';
 import { ScoreTile } from '@/components/ui/ScoreTile';
 import { Txt } from '@/components/ui/Txt';
 import { PLACE_TYPES } from '@/constants/places';
@@ -67,6 +68,7 @@ export function PlaceRow({ bathroom, totals, distanceM, showCity, score, rank, n
             {facts.join(' · ')}
           </Txt>
         </View>
+        <StatusNote id={bathroom.id} />
         {note ? (
           <Txt variant="meta" style={styles.note}>
             {note}
@@ -106,6 +108,7 @@ export function PromotedRow({ bathroom, distanceM }: { bathroom: Bathroom; dista
             {promotion.offer}
           </Txt>
         </View>
+        <StatusNote id={bathroom.id} />
       </View>
       <ScoreTile score={statsFor(bathroom.id).avgScore} />
     </Pressable>
