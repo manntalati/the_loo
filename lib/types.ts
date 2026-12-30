@@ -62,6 +62,8 @@ export interface Bathroom {
   directionsNote?: string;
   /** Listed on a map, but nobody has said there's a bathroom. Ranking it settles that. */
   unconfirmed?: boolean;
+  /** When the place is open, as the map says it. See lib/hours.ts. */
+  hours?: string;
   /** Known from the map before anyone has ranked it. Raters' tags are added to these. */
   amenities?: string[];
   /** The map says it doesn't have these. */

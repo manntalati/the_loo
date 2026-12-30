@@ -4,6 +4,7 @@ import { memo, useEffect, useMemo, useState } from 'react';
 import { FlatList, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { openNowNote, UnknownHeading, urgentLine } from '@/components/hours/OpenNow';
 import LooMap from '@/components/map/LooMap';
 import { useMapPlaces, usePlacesOfKind } from '@/components/map/useMapPlaces';
 import { OnlyMatches } from '@/components/needs/OnlyMatches';
@@ -19,10 +20,12 @@ import { usePullToRefresh } from '@/components/ui/refresh';
 import { FEATURED_CITIES } from '@/lib/cities';
 import { plural } from '@/lib/format';
 import { distanceMeters, type LatLng } from '@/lib/geo';
-import { arrange, CLOSE_M, describeMatch, MATCH_HEADING, urgentOrder } from '@/lib/needs';
+import { noUseNow } from '@/lib/hours';
+import { arrange, describeMatch, MATCH_HEADING, urgentOrder } from '@/lib/needs';
 import { isUnconfirmed, spreadPins } from '@/lib/places';
 import type { PlaceType } from '@/lib/types';
 import { useAppStore } from '@/store/AppStore';
+import { useHours, useOpenNow } from '@/store/hours';
 import { useKnownNear, useNeeds } from '@/store/needs';
 import { useFirstUsable } from '@/store/status';
 import { Colors, Radius, Space } from '@/theme';
@@ -87,7 +90,8 @@ export const Browse = memo(function Browse({
   usePlacesOfKind(settled ? origin : null, kinds);
   useKnownNear(settled ? origin : null);
 
-  const found = useMemo(() => {
+  const { statusOf, clockOf } = useHours();
+  const around = useMemo(() => {
     return bathrooms
       .map((bathroom) => ({
         bathroom,
@@ -98,6 +102,7 @@ export const Browse = memo(function Browse({
         if (distanceM > NEARBY_RADIUS_M) return false;
         if (kinds.size > 0 && !kinds.has(bathroom.placeType)) return false;
         for (const id of filters) {
+          if (id === 'opennow') continue; // See useOpenNow.
           if (id === 'confirmed' ? isUnconfirmed(bathroom, stats.ratingCount) : id === 'open' ? bathroom.access !== 'public' : !stats.amenities.includes(id)) return false;
         }
         return true;
@@ -108,6 +113,9 @@ export const Browse = memo(function Browse({
           : (b.stats.avgScore ?? -1) - (a.stats.avgScore ?? -1),
       );
   }, [bathrooms, statsFor, origin, filters, kinds, sort]);
+  const openNow = filters.has('opennow');
+  const { items: found, open: openCount } = useOpenNow(around, openNow);
+  // By what I need first. In each group, what's known to be open stays ahead of the rest.
   const all = useMemo(() => arrange(found, needs), [found, needs]);
   const matching = useMemo(() => all.filter((p) => p.match === 'all'), [all]);
   const items = onlyMatches ? matching : all;
@@ -129,7 +137,7 @@ export const Browse = memo(function Browse({
   const selected = items.find(({ bathroom }) => bathroom.id === selectedId);
   const urgent = useFirstUsable(
     urgentOrder(
-      items.filter(({ bathroom, stats }) => bathroom.access === 'public' && !isUnconfirmed(bathroom, stats.ratingCount)),
+      items.filter(({ bathroom, stats }) => bathroom.access === 'public' && !noUseNow(statusOf(bathroom)) && !isUnconfirmed(bathroom, stats.ratingCount)),
       ({ stats }) => (stats.avgScore ?? DECENT_SCORE) >= DECENT_SCORE,
     ).slice(0, URGENT_CHOICES),
   );
@@ -222,6 +230,7 @@ export const Browse = memo(function Browse({
                   label={sort === 'closest' ? 'Closest' : 'Best rated'}
                   onPress={() => setSort((s) => (s === 'closest' ? 'best' : 'closest'))}
                 />
+                <Chip icon="time-outline" label="Open now" selected={openNow} onPress={() => toggleFilter('opennow')} />
                 <Chip
                   icon="options-outline"
                   label={kinds.size > 0 ? plural(kinds.size, 'type') : 'All types'}
@@ -262,15 +271,8 @@ export const Browse = memo(function Browse({
                     <Txt variant="strong" tone="onPrimary">
                       Need to go now?
                     </Txt>
-                    <Txt variant="meta" tone="onPrimarySoft" numberOfLines={1}>
-                      {urgent.bathroom.venue}
-                      {urgent.match === 'all'
-                        ? urgent.distanceM <= CLOSE_M
-                          ? ' is close and open'
-                          : ' is the closest that fits'
-                        : urgent.stats.avgScore == null
-                          ? ' is the closest open one'
-                          : ' is close, open and decent'}
+                    <Txt variant="meta" tone="onPrimarySoft" numberOfLines={2}>
+                      {urgentLine(urgent, statusOf(urgent.bathroom), clockOf(urgent.bathroom))}
                     </Txt>
                     {urgent.match ? (
                       <Txt variant="meta" tone="onPrimarySoft">
@@ -280,6 +282,11 @@ export const Browse = memo(function Browse({
                   </View>
                   <Ionicons name="arrow-forward" size={20} color={Colors.onPrimary} />
                 </Pressable>
+              ) : null}
+              {openNow && items.length > 0 ? (
+                <Txt variant="meta" tone="soft" accessibilityLiveRegion="polite" style={styles.openNote}>
+                  {openNowNote(needs.length ? items.filter(({ bathroom }) => statusOf(bathroom)?.open).length : openCount, items.length, needs.length > 0)}
+                </Txt>
               ) : null}
               {promoted ? <PromotedRow bathroom={promoted.bathroom} distanceM={promoted.distanceM} showNeeds /> : null}
             </>
@@ -291,6 +298,7 @@ export const Browse = memo(function Browse({
                   {MATCH_HEADING[item.match]}
                 </Txt>
               ) : null}
+              {openNow && !item.match && index === openCount && index > 0 ? <UnknownHeading /> : null}
               <PlaceRow bathroom={item.bathroom} distanceM={item.distanceM} showNeeds />
             </>
           )}
@@ -387,6 +395,7 @@ const styles = StyleSheet.create({
   sheetFoot: { padding: Space.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.line },
   links: { paddingHorizontal: Space.lg },
   group: { paddingHorizontal: Space.lg, paddingTop: Space.lg, paddingBottom: Space.xs },
+  openNote: { paddingHorizontal: Space.lg, paddingVertical: Space.sm },
   mapNote: { flexDirection: 'row', alignItems: 'center', gap: Space.md, minHeight: 36, paddingHorizontal: Space.lg, paddingBottom: Space.sm },
   urgent: {
     flexDirection: 'row',

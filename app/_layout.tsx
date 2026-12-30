@@ -17,6 +17,7 @@ import { EmptyState, Screen } from '@/components/ui/Layout';
 import { Notice } from '@/components/ui/Notice';
 import { setupPwa } from '@/lib/pwa';
 import { AppStoreProvider, useAppStore } from '@/store/AppStore';
+import { HoursProvider } from '@/store/hours';
 import { LocationProvider } from '@/store/LocationContext';
 import { NeedsProvider } from '@/store/needs';
 import { Colors, Font } from '@/theme';
@@ -71,7 +72,9 @@ export default function RootLayout() {
       <LocationProvider>
         <ThemeProvider value={navTheme}>
           <NeedsProvider>
-            <Navigator />
+            <HoursProvider>
+              <Navigator />
+            </HoursProvider>
           </NeedsProvider>
           <Notice />
           <StatusBar style="dark" />
@@ -131,6 +134,7 @@ function Navigator() {
       <Stack.Screen name="guide/edit" options={sheet('New guide')} />
       <Stack.Screen name="guide/add" options={sheet('Add to a guide')} />
       <Stack.Screen name="code/[bathroomId]" options={sheet('Door code')} />
+      <Stack.Screen name="hours/[bathroomId]" options={sheet('Opening hours')} />
       <Stack.Screen name="business/promote" options={sheet('Promote')} />
       <Stack.Screen name="report" options={sheet('Report or block')} />
       <Stack.Screen name="blocked" options={{ title: 'Blocked people' }} />

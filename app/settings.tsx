@@ -10,6 +10,7 @@ import { goHome } from '@/lib/navigation';
 import { useAppStore } from '@/store/AppStore';
 import { useNeeds } from '@/store/needs';
 import { resetDemoNotifications } from '@/store/notifications';
+import { useHours } from '@/store/hours';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -83,6 +84,7 @@ function ResetDemo() {
   const router = useRouter();
   const { resetDemo } = useAppStore();
   const { forgetNeeds } = useNeeds();
+  const { resetHours } = useHours();
 
   return (
     <ConfirmRow
@@ -96,6 +98,7 @@ function ResetDemo() {
         resetDemo();
         forgetNeeds();
         resetDemoNotifications();
+        resetHours();
         router.back();
       }}
     />

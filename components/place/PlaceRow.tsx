@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { NeedsLine } from '@/components/needs/NeedsLine';
 import { StatusNote } from '@/components/status/StatusNote';
+import { OpenTag } from '@/components/hours/OpenTag';
 import { ScoreTile } from '@/components/ui/ScoreTile';
 import { Txt } from '@/components/ui/Txt';
 import { PLACE_TYPES } from '@/constants/places';
@@ -67,6 +68,7 @@ export function PlaceRow({ bathroom, totals, distanceM, showCity, score, rank, n
         </Txt>
         <View style={styles.facts}>
           <Ionicons name={type.icon} size={14} color={Colors.inkFaint} />
+          <OpenTag bathroom={bathroom} />
           <Txt variant="meta" tone="faint" numberOfLines={1} style={styles.flex}>
             {facts.join(' · ')}
           </Txt>

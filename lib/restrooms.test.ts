@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { elementToBathroom, isMapPlace, mapPlaceId } from './restrooms.ts';
+import { elementToBathroom, isMapPlace, mapElement, mapPlaceId } from './restrooms.ts';
 
 test('a place gets the same valid id on every phone, and types never collide', () => {
   const id = mapPlaceId('node', 12_345_678_901);
@@ -64,4 +64,16 @@ test('the map only says a bathroom lacks something when it says so outright', ()
   assert.deepEqual(read({ ...cafe, wheelchair: 'no' }), [[], []]);
   assert.deepEqual(read({ ...cafe, 'toilets:wheelchair': 'yes', changing_table: 'yes' }), [['accessible', 'changing-table'], []]);
   assert.deepEqual(read({ ...cafe, 'toilets:wheelchair': 'no' }), [[], ['accessible']]);
+});
+
+test('an id leads back to its map entry', () => {
+  for (const type of ['node', 'way', 'relation'] as const) assert.deepEqual(mapElement(mapPlaceId(type, 12_345_678_901)), { type, id: 12_345_678_901 });
+  assert.equal(mapElement('3f2b8c1e-9a4d-4e6f-8b2a-1c3d5e7f9a0b'), null);
+});
+
+test('opening hours are kept whole or not at all', () => {
+  const hours = (opening_hours?: string) => elementToBathroom({ type: 'node', id: 1, lat: 1, lon: 2, tags: { amenity: 'toilets', ...(opening_hours ? { opening_hours } : {}) } }, 'X')?.hours;
+  assert.equal(hours('Mo-Fr 08:00-18:00'), 'Mo-Fr 08:00-18:00');
+  assert.equal(hours(), undefined);
+  assert.equal(hours(`Mo 08:00-18:00${'; Tu 08:00-18:00'.repeat(30)}`), undefined);
 });

@@ -10,6 +10,7 @@ import { OfferCard } from '@/components/place/OfferCard';
 import { GuideCard } from '@/components/guide/GuideCard';
 import { ReportStatus } from '@/components/status/ReportStatus';
 import { StatusBanner } from '@/components/status/StatusBanner';
+import { HoursCard } from '@/components/hours/HoursCard';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { ConfirmRow } from '@/components/ui/Confirm';
@@ -146,6 +147,7 @@ export default function BathroomScreen() {
         <Section title="Getting in">
           <View style={styles.facts}>
             <Fact icon={ACCESS[bathroom.access].icon} text={unconfirmed ? `Probably ${ACCESS[bathroom.access].label.toLowerCase()}` : ACCESS[bathroom.access].label} />
+            <HoursCard bathroom={bathroom} />
             {bathroom.accessNote ? <Fact icon="information-circle-outline" text={bathroom.accessNote} /> : null}
             {bathroom.directionsNote ? <Fact icon="footsteps-outline" text={bathroom.directionsNote} /> : null}
           </View>

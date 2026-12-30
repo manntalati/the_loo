@@ -505,6 +505,23 @@ async function clearPhotos(userId: string) {
   }
 }
 
+// Opening hours: see store/hours.tsx.
+
+export interface HoursAnswer {
+  hours: string;
+  setAt: string;
+  /** I gave it. Who gave the others is never sent. */
+  mine: boolean;
+}
+
+/** What people say, for the bathrooms anyone has said something about. At most 500 at a time. */
+export async function hoursFor(ids: string[]): Promise<Record<string, HoursAnswer>> {
+  const rows = await must(db().rpc('hours_for', { p_ids: ids }));
+  return Object.fromEntries(rows.map((r) => [r.bathroom_id, { hours: r.hours, setAt: r.set_at, mine: r.mine }]));
+}
+export const setHours = (bathroomId: string, hours: string) => call('set_hours', { p_bathroom_id: bathroomId, p_hours: hours });
+export const removeHours = (bathroomId: string) => call('remove_hours', { p_bathroom_id: bathroomId });
+
 /** Photos go first: they live outside the database, so nothing else would clear them. */
 export async function deleteAccount(userId: string) {
   await clearPhotos(userId);

@@ -124,6 +124,7 @@ const PROBLEMS: Record<string, string> = {
   P0002: "That's already gone.",
   PT409: 'Other people just said this is fine. Try again later.',
   PT429: "You've reported a lot of places today. Try again later.",
+  '54000': "You can't change these hours today. Try tomorrow.",
   '55006': "Other people have used this place, so it can't be deleted now.",
 };
 const problemText = (error: unknown) =>
@@ -686,6 +687,11 @@ function useStoreValue() {
           },
           () => server.addComment(comment),
         );
+      },
+      /** Saves something about a bathroom that's kept outside this store. See store/hours.tsx. */
+      saveAbout: (bathroomId: string, save: () => Promise<unknown>) => {
+        keep([bathroomId]);
+        return commit(() => ({}), save);
       },
       toggleWantToGo: (bathroomId: string) => {
         keep([bathroomId]);
