@@ -29,7 +29,12 @@ async function give(who, rows) {
   must(await admin.from('ratings').delete().eq('user_id', who.id));
   must(await admin.from('visits').delete().eq('user_id', who.id));
   if (rows.length) must(await admin.from('visits').insert(rows));
-  for (const [i, p] of places.entries()) must(await admin.from('bathrooms').update({ raters: i % 3, score_sum: (i % 3) * 5.5 }).eq('id', p.id));
+  // Their own score is in a place's totals too, and the server takes it back out.
+  const own = new Map(must(await admin.from('ratings').select('bathroom_id, score').eq('user_id', who.id).eq('only_me', false)).map((r) => [r.bathroom_id, r.score]));
+  for (const [i, p] of places.entries()) {
+    const mine = own.has(p.id) ? 1 : 0;
+    must(await admin.from('bathrooms').update({ raters: (i % 3) + mine, score_sum: (i % 3) * 5.5 + (own.get(p.id) ?? 0) }).eq('id', p.id));
+  }
 }
 
 async function here(who, year) {

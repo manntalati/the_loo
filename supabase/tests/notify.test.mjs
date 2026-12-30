@@ -11,15 +11,11 @@ const unread = async (who) => must(await who.api.rpc('notifications_unread'));
 const see = async (who, list) => must(await who.api.rpc('see_notifications', { p_ids: list.map((l) => l.last) }));
 const kinds = async (who) => (await lines(who)).map((l) => l.kind).sort();
 
-let position = 0;
 /** A visit, made directly so these tests don't depend on how the app makes one. */
 async function visit(who, extra = {}) {
   const [id, place] = [randomUUID(), randomUUID()];
   must(await who.api.from('bathrooms').insert({ id: place, venue: `Spot ${run}`, name: 'Main', place_type: 'cafe', city: 'Peru', lat: 41, lng: -89, created_by: who.id }));
-  const row = { id, user_id: who.id, bathroom_id: place, score: 8, with_user_ids: [], ...extra };
-  const { only_me: _, ...rating } = row;
-  if (!extra.only_me) must(await admin.from('ratings').insert({ ...rating, bucket: 'liked', position: position++ }));
-  must(await admin.from('visits').upsert(row, { onConflict: 'id' }));
+  must(await admin.from('visits').insert({ id, user_id: who.id, bathroom_id: place, score: 8, with_user_ids: [], ...extra }));
   return id;
 }
 const follow = (who, whom) => who.api.from('follows').insert({ follower_id: who.id, followee_id: whom.id });

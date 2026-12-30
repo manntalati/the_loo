@@ -4,7 +4,8 @@ import { Story } from '@/components/recap/Story';
 import { EmptyState, Screen } from '@/components/ui/Layout';
 import { Button } from '@/components/ui/Button';
 import { Nothing } from '@/components/ui/Loading';
-import { dayOf, recapIsOpen } from '@/lib/recap';
+import { localDay } from '@/lib/days';
+import { recapIsOpen } from '@/lib/recap';
 import { useRecap } from '@/store/recap';
 
 /** Looking back on one of my years. Reached from the You tab. */
@@ -12,7 +13,7 @@ export default function RecapScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ year: string }>();
   const year = /^20\d\d$/.test(params.year) ? Number(params.year) : null;
-  const open = year != null && recapIsOpen(year, dayOf(new Date()));
+  const open = year != null && recapIsOpen(year, localDay());
   const view = useRecap(open ? year : null);
   const close = () => (router.canGoBack() ? router.back() : router.replace('/you'));
 

@@ -5,7 +5,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Chip } from '@/components/ui/Chip';
 import { Txt } from '@/components/ui/Txt';
 import { plural } from '@/lib/format';
-import { dayOf, recapIsOpen, recapSeason } from '@/lib/recap';
+import { localDay } from '@/lib/days';
+import { recapIsOpen, recapSeason } from '@/lib/recap';
 import { useStreak } from '@/store/recap';
 import { Colors, Radius, Space } from '@/theme';
 
@@ -16,7 +17,7 @@ export function MyYears() {
   const { data } = useStreak();
   if (!data) return null;
 
-  const today = dayOf(new Date());
+  const today = localDay();
   const open = data.years.filter((y) => recapIsOpen(y.year, today));
   const featured = open.find((y) => y.year === recapSeason(today));
   const older = open.filter((y) => y !== featured);
