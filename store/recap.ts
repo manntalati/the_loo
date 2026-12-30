@@ -1,9 +1,8 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 
-import { ME } from '@/data/mock';
-import { pastVisits } from '@/data/recapMock';
-import { dayOf, recapOf, streakOf, type MyRecap, type RecapVisit, type Streak } from '@/lib/recap';
+import { localDay } from '@/lib/days';
+import { recapOf, streakOf, type MyRecap, type RecapVisit, type Streak } from '@/lib/recap';
 import { myStreak, recap } from '@/lib/recapServer';
 import { emptyServerState, type Page } from '@/lib/server';
 import { useAppStore } from '@/store/AppStore';
@@ -80,31 +79,16 @@ function useAnswer<T>(key: string | null, ask: () => Promise<T>): Answer<T> {
 
 const done = <T,>(data: T): Answer<T> => ({ ...WHOLE, data, loading: false, failed: false, retry: () => {} });
 
-/** The demo's visits: what I've ranked, and earlier ones to places still on my list. */
+/** The demo's visits. The server counts for itself. */
 function useDemoVisits(): RecapVisit[] | null {
-  const { hasServer, meId, ratings, scoreOf } = useAppStore();
-  return useMemo(() => {
-    if (hasServer) return null;
-    const mine = ratings
-      .filter((r) => r.userId === meId)
-      .map((r) => ({
-        id: r.id,
-        bathroomId: r.bathroomId,
-        day: dayOf(new Date(r.createdAt)),
-        createdAt: r.createdAt,
-        score: r.score ?? scoreOf(meId, r.bathroomId) ?? 0,
-      }));
-    const listed = new Set(mine.map((v) => v.bathroomId));
-    const taken = new Set(mine.map((v) => `${v.bathroomId}/${v.day}`));
-    const past = meId === ME ? pastVisits(dayOf) : [];
-    return [...mine, ...past.filter((v) => listed.has(v.bathroomId) && !taken.has(`${v.bathroomId}/${v.day}`))];
-  }, [hasServer, meId, ratings, scoreOf]);
+  const { hasServer, meId, ratings } = useAppStore();
+  return useMemo(() => (hasServer ? null : ratings.filter((r) => r.userId === meId).map((r) => ({ ...r, ...r.taps }))), [hasServer, meId, ratings]);
 }
 
 /** My weeks in a row, and the years I can look back on. */
 export function useStreak(): Answer<Streak> {
   const visits = useDemoVisits();
-  const today = dayOf(new Date());
+  const today = localDay();
   const view = useAnswer(visits ? null : `streak/${today}`, () => myStreak(today));
   const demo = useMemo(() => visits && done(streakOf(visits.map((v) => v.day), today)), [visits, today]);
   return demo ?? view;

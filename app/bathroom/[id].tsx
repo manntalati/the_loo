@@ -6,6 +6,7 @@ import { Linking, Platform, Share, StyleSheet, View } from 'react-native';
 import { ActivityCard } from '@/components/people/ActivityCard';
 import { NeedsCard } from '@/components/needs/NeedsCard';
 import { CodeCard } from '@/components/place/CodeCard';
+import { MyVisits } from '@/components/place/MyVisits';
 import { OfferCard } from '@/components/place/OfferCard';
 import { GuideCard } from '@/components/guide/GuideCard';
 import { ReportStatus } from '@/components/status/ReportStatus';
@@ -20,6 +21,7 @@ import { MoreBelow, Nothing } from '@/components/ui/Loading';
 import { Txt } from '@/components/ui/Txt';
 import { ACCESS, PLACE_TYPES } from '@/constants/places';
 import { amenityById, type IoniconName } from '@/constants/tags';
+import { localDay } from '@/lib/days';
 import { formatScore, plural } from '@/lib/format';
 import { goHome } from '@/lib/navigation';
 import { isUnconfirmed } from '@/lib/places';
@@ -52,6 +54,7 @@ export default function BathroomScreen() {
   }
 
   const stats = store.statsFor(id);
+  const myPlace = store.myPlace(id);
   const unconfirmed = isUnconfirmed(bathroom, stats.ratingCount);
   const saved = wantToGo.includes(id);
   const managed = managedIds.includes(id);
@@ -108,15 +111,14 @@ export default function BathroomScreen() {
             detail={stats.friends.length ? stats.friends.map((f) => f.user.name.split(' ')[0]).join(', ') : 'None yet'}
             score={stats.friendScore}
           />
-          <ScoreColumn label="You" detail={stats.myScore == null ? 'Not ranked' : 'Your score'} score={stats.myScore} />
+          <ScoreColumn label="You" detail={myPlace ? plural(myPlace.visits, 'visit') : 'No visits yet'} score={stats.myScore} />
         </View>
 
         <View style={styles.actions}>
           <Button label="Directions" icon="navigate" onPress={openDirections} style={styles.flex} />
           <Button
             kind="outline"
-            label={stats.myScore == null ? 'Rank it' : 'Rank again'}
-            icon="swap-vertical"
+            label={!myPlace ? 'Rank it' : myPlace.lastDay === localDay() ? "Edit today's visit" : 'Log another visit'}
             onPress={() => router.push({ pathname: '/rank', params: { bathroomId: id } })}
             style={styles.flex}
           />
@@ -175,9 +177,10 @@ export default function BathroomScreen() {
         ) : null}
         {store.signedIn ? (
           <>
-            <Ratings title="From you and friends" ratings={friends} />
+            <MyVisits visits={mine} count={myPlace?.visits ?? 0} />
+            <Ratings title="From friends" ratings={friends} />
             <Ratings title={friends.length ? 'From everyone else' : 'From everyone'} ratings={others} />
-            {stats.ratingCount > 0 && !friends.length && !others.length ? <Nothing view={view} empty={null} /> : null}
+            {stats.ratingCount > 0 && !mine.length && !friends.length && !others.length ? <Nothing view={view} empty={null} /> : null}
             <MoreBelow view={view} button />
           </>
         ) : stats.ratingCount > 0 ? (
@@ -218,17 +221,17 @@ export default function BathroomScreen() {
             detail="Wrong details, closed, or something worse"
             onPress={() => router.push({ pathname: '/report', params: { type: 'bathroom', id } })}
           />
-          {mine ? (
+          {myPlace ? (
             <>
               <Divider />
               <ConfirmRow
                 icon="remove-circle-outline"
-                title="Remove my ranking"
-                detail="Takes it off your list"
-                text="This also deletes your note, photo and any comments. The place stays on the map."
-                yes="Remove ranking"
+                title="Take it off my list"
+                detail={`Deletes ${myPlace.visits === 1 ? 'your visit' : `all ${myPlace.visits} of your visits`}`}
+                text="This also deletes your notes, photos and any comments on them. The place stays on the map."
+                yes="Take it off"
                 no="Keep it"
-                onYes={() => store.removeRating(mine)}
+                onYes={() => void store.removePlace(id)}
               />
             </>
           ) : null}

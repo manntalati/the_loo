@@ -78,12 +78,6 @@ export interface Streak {
 
 // Dates ----------------------------------------------------------------------
 
-/** The date on this phone, as 2026-12-30. */
-export function dayOf(date: Date): string {
-  const two = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
-}
-
 /** Which week a date is in, counted from 1970. Weeks start on Monday. */
 export const weekOf = (day: string) => Math.floor((Date.parse(day) / 86_400_000 - 4) / 7);
 

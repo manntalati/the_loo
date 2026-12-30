@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { pastVisits } from '../data/recapMock.ts';
+import { ME, seedRatings } from '../data/mock.ts';
 import {
   cardText,
   cardsFor,
-  dayOf,
   recapIsOpen,
   recapOf,
   recapSeason,
@@ -135,7 +134,7 @@ test('private visits count for me and never reach anything shared', () => {
 });
 
 test('the demo has enough to look back on, whatever the day', () => {
-  const past = pastVisits(dayOf);
+  const past = seedRatings().filter((v) => v.userId === ME);
   const year = new Date().getFullYear() - 1;
   const r = recapOf(year, past, () => PLACES.a, nobody);
   assert.ok(r.visits >= 3 && r.best!.score > r.worst!.score);

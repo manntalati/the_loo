@@ -45,25 +45,3 @@ revoke all on public.visits from anon, authenticated;
 grant select on public.visits to authenticated;
 create policy "members read visits" on public.visits for select to authenticated
   using (user_id not in (select private.hidden_users()) and (not only_me or user_id = (select auth.uid())));
-
--- Until rank_bathroom writes visits itself (20261231000100), copy what it writes to ratings.
-create function private.copy_visit() returns trigger
-language plpgsql security definer set search_path = '' as $$
-begin
-  insert into public.visits (id, user_id, bathroom_id, score, amenities, conditions, caption, photo_path, with_user_ids, created_at)
-  select r.id, r.user_id, r.bathroom_id, coalesce(r.score, 0), r.amenities, r.conditions, r.caption, r.photo_path, r.with_user_ids, r.created_at
-  from public.ratings r where r.id = new.id
-  on conflict (id) do update set score = excluded.score, amenities = excluded.amenities, conditions = excluded.conditions,
-    caption = excluded.caption, photo_path = excluded.photo_path, with_user_ids = excluded.with_user_ids, created_at = excluded.created_at;
-  return null;
-end $$;
-revoke execute on function private.copy_visit() from public;
-create trigger copy_visit after insert or update on public.ratings for each row execute function private.copy_visit();
-create function private.drop_visits() returns trigger
-language plpgsql security definer set search_path = '' as $$
-begin
-  delete from public.visits where user_id = old.user_id and bathroom_id = old.bathroom_id;
-  return null;
-end $$;
-revoke execute on function private.drop_visits() from public;
-create trigger drop_visits after delete on public.ratings for each row execute function private.drop_visits();

@@ -1,13 +1,11 @@
 import { PLACE_TYPE_IDS } from '@/constants/places';
-import { absorb, type Cache, type Found } from '@/lib/cache';
+import { absorb, pair, type Cache, type Found } from '@/lib/cache';
 import type { LatLng } from '@/lib/geo';
-import { emptyRanking } from '@/lib/ranking';
-import { readStatuses, type StatusKind } from '@/lib/status';
 import type { Notification, NotificationKind } from '@/lib/notifications';
+import { readStatuses, type StatusKind } from '@/lib/status';
 import { supabase } from '@/lib/supabase';
 import type {
   Bathroom,
-  Bucket,
   Comment,
   DoorCode,
   Guide,
@@ -18,6 +16,7 @@ import type {
   Rating,
   ReportReason,
   ReportTarget,
+  Taps,
   User,
 } from '@/lib/types';
 
@@ -25,7 +24,7 @@ import type {
 
 /** The part of the app's state that comes from the server. The cache fills up screen by screen. */
 export interface ServerState extends Cache {
-  /** Only mine, with a server. Other people's visits carry their score. */
+  /** Only mine, with a server. Other people's scores are in the cache. */
   rankings: Record<string, Ranking>;
   /** Who I follow. The demo also knows who everyone else does. */
   follows: Record<string, string[]>;
@@ -68,6 +67,7 @@ export const emptyServerState = (): ServerState => ({
   promotions: [],
   mapPlaces: [],
   ratings: [],
+  scores: {},
   reactions: {},
   comments: [],
   guides: [],
@@ -91,11 +91,20 @@ async function must<T = Row[]>(result: Result): Promise<T> {
   return data as T;
 }
 
-function rankingFrom(visits: Row[]): Ranking {
-  const ranking = emptyRanking();
-  for (const v of [...visits].sort((a, b) => a.position - b.position)) ranking[v.bucket as Bucket].push(v.bathroom_id);
-  return ranking;
-}
+/** Ties are in the order I put them in. */
+const toRanking = (rows: Row[]): Ranking =>
+  [...rows]
+    .sort((a, b) => b.score - a.score || a.position - b.position)
+    .map((r) => ({
+      id: r.bathroom_id,
+      score: r.score,
+      visits: r.visits,
+      lastDay: r.last_day,
+      total: r.total,
+      weight: r.weight,
+      amenities: r.amenities,
+      onlyMe: r.only_me,
+    }));
 
 /** An older app may meet kinds of place that were added after it. */
 const knownType = (id: PlaceType): PlaceType => (PLACE_TYPE_IDS.includes(id) ? id : 'venue');
@@ -186,13 +195,17 @@ const toRating = (r: Row): Rating => ({
   id: r.id,
   userId: r.user_id,
   bathroomId: r.bathroom_id,
+  day: r.day,
+  taps: r.clean == null ? undefined : { clean: r.clean, supplies: r.supplies, smell: r.smell, privacy: r.privacy },
+  score: r.score,
+  nth: r.nth,
   amenities: r.amenities,
   conditions: r.conditions,
   caption: r.caption,
   photoUri: r.photo_path ? photoUrl(r.photo_path) : undefined,
   withUserIds: r.with_user_ids.length ? r.with_user_ids : undefined,
+  onlyMe: r.only_me || undefined,
   createdAt: r.created_at,
-  score: r.score,
 });
 
 const toGuide = (g: Row): Guide => ({
@@ -239,12 +252,14 @@ function toFound(row: Row, within?: Found['within']): Found {
     promotions: cards.flatMap((b) => (b.promotion ? [toPromotion(b.promotion)] : [])),
     mapPlaces: (row.places ?? []).map(toPlace),
     ratings: visits.map(toRating),
+    scores: Object.fromEntries((row.ratings ?? []).map((r: Row) => [pair(r.user_id, r.bathroom_id), r.score])),
     reactions: Object.fromEntries(visits.map((v) => [v.id, { likes: v.likes, liked: v.liked, comments: v.comments }])),
     comments: (row.comments ?? []).map((c: Row) => ({ id: c.id, ratingId: c.rating_id, userId: c.user_id, text: c.text, createdAt: c.created_at })),
     commentsFor: row.comments_for,
     guides: (row.guides ?? []).map(toGuide),
     codes: (row.codes ?? []).map(toCode),
     codesFor: row.codes_for ?? [],
+    mineFor: row.mine_for ?? undefined,
     missing: row.missing ?? [],
     within,
   };
@@ -302,10 +317,12 @@ export async function loadHome(userId: string | null): Promise<Home> {
     return { found: toFound(row), mine: { ...nothingOfMine(), removedPlaceIds: row.removed } };
   }
   const claims: { id: string; status: string }[] = row.claims;
+  // Here these are the places on my list, one row each, and not visits.
+  const { visits: places, ...rest } = row;
   return {
-    found: toFound(row),
+    found: toFound(rest),
     mine: {
-      rankings: { [userId]: rankingFrom(row.visits.filter((v: Row) => v.user_id === userId)) },
+      rankings: { [userId]: toRanking(places) },
       follows: { [userId]: row.following },
       wantToGo: row.want,
       savedGuideIds: row.saved,
@@ -322,12 +339,13 @@ export async function loadHome(userId: string | null): Promise<Home> {
 
 /** Puts a fresh copy of what's mine over the old one. */
 export function openHome<T extends ServerState>(state: T, { found, mine }: Home, userId: string | null): T {
+  const been = new Set(Object.values(mine.rankings).flatMap((ranking) => ranking.map((r) => r.id)));
   return {
     ...absorb(
       {
         ...state,
         // Something of mine that didn't come back was deleted, perhaps on another phone.
-        ratings: state.ratings.filter((r) => r.userId !== userId),
+        ratings: state.ratings.filter((r) => r.userId !== userId || been.has(r.bathroomId)),
         guides: state.guides.filter((g) => g.ownerId !== userId),
       },
       found,
@@ -365,7 +383,7 @@ export async function updateProfile(id: string, { avatarUri, favoriteIds, ...pla
 
 /** Moderators can delete anything. Others, a place they added that nobody else has used. */
 export async function deleteBathroom(id: string) {
-  const visits = await must(db().from('ratings').select('photo_path').eq('bathroom_id', id).not('photo_path', 'is', null));
+  const visits = await must(db().from('visits').select('photo_path').eq('bathroom_id', id).not('photo_path', 'is', null));
   await call('delete_bathroom', { p_id: id });
   // Leftover files are harmless, so this never fails the deletion.
   if (visits.length) await db().storage.from('photos').remove(visits.map((v) => v.photo_path));
@@ -414,27 +432,51 @@ async function removePhoto(uri: string | undefined) {
   if (path) await db().storage.from('photos').remove([path]);
 }
 
-export async function rank(rating: Rating, bucket: Bucket, index: number, previousPhoto?: string) {
-  const path = rating.photoUri
-    ? (photoPath(rating.photoUri) ?? (await uploadPhoto(rating.userId, rating.id, rating.photoUri)))
-    : null;
-  await call('rank_bathroom', {
-    p_id: rating.id,
-    p_bathroom_id: rating.bathroomId,
-    p_bucket: bucket,
-    p_index: index,
-    p_amenities: rating.amenities,
-    p_conditions: rating.conditions,
-    p_caption: rating.caption ?? null,
-    p_photo_path: path,
-    p_with_user_ids: rating.withUserIds ?? [],
-  });
-  if (previousPhoto !== rating.photoUri) await removePhoto(previousPhoto);
+export interface Logged {
+  id: string;
+  score: number;
+  average: number;
+  visits: number;
 }
 
-export async function unrank(rating: Rating) {
-  await call('unrank_bathroom', { p_bathroom_id: rating.bathroomId });
-  await removePhoto(rating.photoUri);
+/** A second visit on the same day replaces the first. Says what the visit and the place ended up as. */
+export async function logVisit(visit: Rating & { taps: Taps }, tie: number | null, previousPhoto?: string): Promise<Logged> {
+  const path = visit.photoUri
+    ? (photoPath(visit.photoUri) ?? (await uploadPhoto(visit.userId, visit.id, visit.photoUri)))
+    : null;
+  const logged = await must<Logged>(
+    db().rpc('log_visit', {
+      p_id: visit.id,
+      p_bathroom_id: visit.bathroomId,
+      p_day: visit.day,
+      p_clean: visit.taps.clean,
+      p_supplies: visit.taps.supplies,
+      p_smell: visit.taps.smell,
+      p_privacy: visit.taps.privacy,
+      p_index: tie,
+      p_amenities: visit.amenities,
+      p_conditions: visit.conditions,
+      p_caption: visit.caption ?? null,
+      p_photo_path: path,
+      p_with_user_ids: visit.withUserIds ?? [],
+      p_only_me: visit.onlyMe ?? false,
+    }),
+  );
+  if (previousPhoto !== visit.photoUri) await removePhoto(previousPhoto);
+  return logged;
+}
+
+export async function deleteVisit(visit: Rating) {
+  await call('delete_visit', { p_id: visit.id });
+  await removePhoto(visit.photoUri);
+}
+
+/** Takes a place off my list, with every visit to it. */
+export async function unrank(me: string, bathroomId: string) {
+  const visits = await must(db().from('visits').select('photo_path').eq('user_id', me).eq('bathroom_id', bathroomId).not('photo_path', 'is', null));
+  await call('unrank_bathroom', { p_bathroom_id: bathroomId });
+  // Leftover files are harmless, so this never fails the change.
+  if (visits.length) await db().storage.from('photos').remove(visits.map((v) => v.photo_path));
 }
 
 export const setFollow = (me: string, them: string, on: boolean) => link('follows', { follower_id: me, followee_id: them }, on);

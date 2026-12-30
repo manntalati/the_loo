@@ -26,9 +26,10 @@ import {
   seedUsers,
 } from '@/data/mock';
 import { bestCode } from '@/lib/codes';
-import { absorb, forStorage, type Found } from '@/lib/cache';
+import { absorb, forStorage, pair, type Found } from '@/lib/cache';
+import { localDay } from '@/lib/days';
 import { recount, settle, type Known } from '@/lib/needs';
-import { emptyRanking, flatten, insertAt, removeFrom, scoresOf } from '@/lib/ranking';
+import { flatten, placeIn, removeFrom, scoresOf, visitScore, withVisit, withoutVisit } from '@/lib/ranking';
 import * as server from '@/lib/server';
 import type { Page, ProfileChanges, ServerState } from '@/lib/server';
 import { isMapPlace } from '@/lib/restrooms';
@@ -39,16 +40,17 @@ import { resetDemoStatus } from '@/lib/statusDemo';
 import { supabase } from '@/lib/supabase';
 import type {
   Bathroom,
-  Bucket,
   DoorCode,
   Guide,
   GuideStop,
   PersonFacts,
   Promotion,
+  Ranked,
   Rating,
   Reactions,
   ReportReason,
   ReportTarget,
+  Taps,
   Totals,
   User,
 } from '@/lib/types';
@@ -58,9 +60,9 @@ import type {
 // shows its result at once, then saves it. Without one, the app runs on demo data kept
 // on the phone.
 
-const STORAGE_KEY = supabase ? 'the-loo/server/v2' : 'the-loo/demo/v2';
-/** Held a copy of everyone's rankings. Cleared so it doesn't sit there taking up space. */
-const OLD_KEYS = ['the-loo/server/v1', 'the-loo/server/v1/map'];
+const STORAGE_KEY = supabase ? 'the-loo/server/v3' : 'the-loo/demo/v3';
+/** From older versions, which kept things differently. Cleared so they don't sit there taking up space. */
+const OLD_KEYS = ['server/v1', 'server/v1/map', 'server/v2', 'server/v2/map', 'demo/v2', 'demo/v2/map'].map((key) => `the-loo/${key}`);
 const MAP_KEY = `${STORAGE_KEY}/map`;
 
 interface AppState extends ServerState {
@@ -103,7 +105,14 @@ export interface BathroomStats extends Score, Known {
 const NO_REACTIONS: Reactions = { likes: 0, liked: false, comments: 0 };
 
 export type NewBathroom = Omit<Bathroom, 'id' | 'createdBy' | 'createdAt'>;
-export type NewRating = Omit<Rating, 'id' | 'userId' | 'createdAt'>;
+export type NewVisit = Pick<Rating, 'bathroomId' | 'amenities' | 'conditions' | 'caption' | 'photoUri' | 'withUserIds' | 'onlyMe'> & { taps: Taps };
+export interface VisitDraft {
+  visit: Rating & { taps: Taps };
+  /** What my list will say about the place. */
+  place: Ranked;
+  /** Today's visit there, if I've already logged one. */
+  replaces?: Rating;
+}
 export type GuideDraft = Pick<Guide, 'title' | 'area' | 'description' | 'stops'>;
 export type NewPromotion = Pick<Promotion, 'bathroomId' | 'headline' | 'offer' | 'endsAt'>;
 export type ProfileFields = Pick<User, 'name' | 'handle' | 'city' | 'bio'>;
@@ -114,7 +123,6 @@ const newId = () => Crypto.randomUUID();
 const now = () => new Date().toISOString();
 const toggle = (list: string[], id: string) =>
   list.includes(id) ? list.filter((x) => x !== id) : [id, ...list];
-const pair = (userId: string, bathroomId: string) => `${userId}/${bathroomId}`;
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
 const PROBLEMS: Record<string, string> = {
@@ -198,22 +206,24 @@ function useSyncedState() {
   /**
    * Shows a change now and saves it after any earlier ones. If saving fails, the
    * change is undone and the person is told. Resolves to whether it saved.
+   * `reload` gets everything again once it has, or says whether to, from the answer.
    */
   const commit = useCallback(
-    (
+    <T,>(
       change: (s: AppState) => Partial<AppState>,
-      save: () => Promise<unknown>,
-      { reload = false }: { reload?: boolean } = {},
+      save: () => Promise<T>,
+      { reload = false }: { reload?: boolean | ((answer: T) => boolean) } = {},
     ): Promise<boolean> => {
       if (pending.current === 0) lastSaved.current = latest.current;
       edits.current += 1;
       replace({ ...latest.current, ...change(latest.current) });
       if (!supabase) return Promise.resolve(true);
 
+      setNotice(null);
       pending.current += 1;
       const task = queue.current.then(save).then(
-        () => {
-          if (reload) outOfDate.current = true;
+        (answer) => {
+          if (typeof reload === 'function' ? reload(answer) : reload) outOfDate.current = true;
           savedAt.current = Date.now();
           return true;
         },
@@ -267,11 +277,11 @@ function useSyncedState() {
     } catch {
       // Unreadable save: start fresh rather than block launch.
     }
+    for (const key of OLD_KEYS) AsyncStorage.removeItem(key).catch(() => {});
     if (!supabase) {
       if (saved) replace(saved);
       return setReady(true);
     }
-    for (const key of OLD_KEYS) AsyncStorage.removeItem(key).catch(() => {});
 
     const { data, error } = await supabase.auth.getSession();
     // Offline with an old session: we can't check it, so trust what's saved here.
@@ -428,12 +438,11 @@ function useStoreValue() {
   const following = useMemo(() => new Set(state.follows[meId] ?? []), [state.follows, meId]);
   const guidesById = useMemo(() => new Map(state.guides.map((g) => [g.id, g])), [state.guides]);
   const ratingsById = useMemo(() => new Map(state.ratings.map((r) => [r.id, r])), [state.ratings]);
-  const ratingsByPair = useMemo(() => new Map(state.ratings.map((r) => [pair(r.userId, r.bathroomId), r])), [state.ratings]);
 
   const totals = useMemo(
     (): Record<string, Totals> =>
-      supabase ? state.totals : totalsFrom(state.ratings, (who, where) => scoresByUser.get(who)?.get(where) ?? null, meId),
-    [state.totals, state.ratings, scoresByUser, meId],
+      supabase ? state.totals : totalsFrom(state.rankings, meId),
+    [state.totals, state.rankings, meId],
   );
 
   const activePromotions = useMemo(() => {
@@ -447,9 +456,9 @@ function useStoreValue() {
 
   const lookups = useMemo(() => {
     const statsById = new Map<string, BathroomStats>();
+    const myPlaces = new Map((state.rankings[meId] ?? []).map((r) => [r.id, r]));
     const workOut = (id: string, others: Totals | undefined, place: Bathroom | undefined): BathroomStats => {
-      const myScore = scoresByUser.get(meId)?.get(id) ?? null;
-      const mine = myScore == null ? null : { score: myScore, amenities: ratingsByPair.get(pair(meId, id))?.amenities ?? [] };
+      const mine = myPlaces.get(id) ?? null;
       const friends = (others?.friends ?? [])
         .flatMap(({ id: who, score }) => {
           const user = following.has(who) && usersById.get(who);
@@ -463,7 +472,7 @@ function useStoreValue() {
         ...settle(score.amenities, place, (tag) => (others?.tags[tag] ?? 0) + Number(mine?.amenities.includes(tag) ?? false)),
         friendScore: mean(friends.map((f) => f.score)),
         friends,
-        myScore,
+        myScore: mine?.score ?? null,
       };
     };
     /** A search result can bring its own totals, since it isn't in the store yet. */
@@ -473,11 +482,12 @@ function useStoreValue() {
       if (!stats) statsById.set(id, (stats = workOut(id, totals[id], bathroomsById.get(id))));
       return stats;
     };
+    /** What someone makes of a place overall. One visit's own score is on the visit. */
     const scoreOf = (userId: string, bathroomId: string): number | null =>
-      scoresByUser.get(userId)?.get(bathroomId) ?? ratingsByPair.get(pair(userId, bathroomId))?.score ?? null;
+      scoresByUser.get(userId)?.get(bathroomId) ?? state.scores[pair(userId, bathroomId)] ?? null;
     /** The demo knows everyone, so it can count for itself. */
     const countFacts = (id: string): PersonFacts => {
-      const theirs = flatten(state.rankings[id] ?? emptyRanking());
+      const theirs = flatten(state.rankings[id] ?? []);
       const followers = Object.keys(state.follows).filter((who) => state.follows[who].includes(id));
       return {
         ranked: theirs.length,
@@ -498,8 +508,9 @@ function useStoreValue() {
       statsFor,
       scoreOf,
       /** With a server, only mine is known in full. */
-      rankingOf: (userId: string) => state.rankings[userId] ?? emptyRanking(),
-      ratingBy: (userId: string, bathroomId: string) => ratingsByPair.get(pair(userId, bathroomId)),
+      rankingOf: (userId: string) => state.rankings[userId] ?? [],
+      /** A place on my list, and how many times I've been. */
+      myPlace: (bathroomId: string): Ranked | undefined => myPlaces.get(bathroomId),
       reactionsTo: (ratingId: string) => state.reactions[ratingId] ?? NO_REACTIONS,
       /** The numbers beside a person. Any we haven't loaded are missing. */
       factsFor: (userId: string): Partial<PersonFacts> => {
@@ -527,7 +538,7 @@ function useStoreValue() {
         code.code != null &&
         (state.plusSince != null || code.mine || state.managedIds.includes(code.bathroomId)),
     };
-  }, [state, totals, usersById, bathroomsById, guidesById, ratingsById, ratingsByPair, scoresByUser, following, activePromotions, meId]);
+  }, [state, totals, usersById, bathroomsById, guidesById, ratingsById, scoresByUser, following, activePromotions, meId]);
 
   // --- Actions ---
 
@@ -613,40 +624,80 @@ function useStoreValue() {
         );
       },
 
-      /** Files a rating and its place in my ranking. Ranking somewhere twice replaces the first. */
-      rank: (input: NewRating, bucket: Bucket, index: number) => {
-        keep([input.bathroomId]);
+      /** The visit this would be, and what it makes of the place. A second one today replaces the first. */
+      draftVisit: ({ taps, ...input }: NewVisit): VisitDraft => {
         const userId = me();
-        const previous = latest.current.ratings.find(
-          (r) => r.userId === userId && r.bathroomId === input.bathroomId,
-        );
-        const rating: Rating = { ...input, id: previous?.id ?? newId(), userId, createdAt: now() };
+        const day = localDay();
+        const { ratings, rankings } = latest.current;
+        const place = rankings[userId]?.find((r) => r.id === input.bathroomId) ?? null;
+        const here = ratings.filter((r) => r.userId === userId && r.bathroomId === input.bathroomId);
+        // My list is newer than the visits kept on this phone, so it says whether today's is still there.
+        const today = place && place.lastDay >= day ? here.find((r) => r.day === day) : undefined;
+        const visit = {
+          ...input,
+          id: today?.id ?? newId(),
+          userId,
+          day,
+          taps,
+          score: visitScore(taps),
+          nth: today?.nth ?? (place?.visits ?? 0) + 1,
+          createdAt: today?.createdAt ?? now(),
+        };
+        const rest = place && today ? withoutVisit(place, today, here.filter((r) => r !== today)) : place;
+        return { visit, place: withVisit(rest, visit), replaces: today };
+      },
+      /** `tie` is how many places with the same score are better, if I was asked. */
+      logVisit: ({ visit, place, replaces }: VisitDraft, tie: number | null = null) => {
+        keep([visit.bathroomId]);
         return commit(
           (s) => ({
-            ratings: [rating, ...s.ratings.filter((r) => r.id !== rating.id)],
-            rankings: {
-              ...s.rankings,
-              [userId]: insertAt(s.rankings[userId] ?? emptyRanking(), input.bathroomId, bucket, index),
-            },
-            wantToGo: s.wantToGo.filter((id) => id !== input.bathroomId),
+            ratings: [visit, ...s.ratings.filter((r) => r.id !== visit.id)],
+            rankings: { ...s.rankings, [visit.userId]: placeIn(s.rankings[visit.userId] ?? [], place, tie) },
+            wantToGo: s.wantToGo.filter((id) => id !== visit.bathroomId),
           }),
-          () => server.rank(rating, bucket, index, previous?.photoUri),
-          // Swaps the photo on this phone for the uploaded one.
-          { reload: rating.photoUri != null },
+          () => server.logVisit(visit, tie, replaces?.photoUri),
+          {
+            // Swaps the photo on this phone for the uploaded one, and catches up on visits from another phone.
+            reload: (logged) => visit.photoUri != null || logged.id !== visit.id || logged.average !== place.score || logged.visits !== place.visits,
+          },
         );
       },
-      removeRating: (rating: Rating) => {
+      /** Deleting the only visit to a place takes it off my list. */
+      deleteVisit: (visit: Rating) => {
+        const userId = me();
+        const isHere = (r: Rating) => r.userId === userId && r.bathroomId === visit.bathroomId;
+        const { ratings, rankings } = latest.current;
+        const others = ratings.filter((r) => isHere(r) && r.id !== visit.id);
+        const place = rankings[userId]?.find((r) => r.id === visit.bathroomId);
+        const next = place ? withoutVisit(place, visit, others) : null;
+        return commit(
+          (s) => {
+            const list = s.rankings[userId] ?? [];
+            return {
+              ratings: s.ratings
+                .filter((r) => r.id !== visit.id)
+                .map((r) => (isHere(r) && r.day > visit.day ? { ...r, nth: r.nth - 1 } : r)),
+              comments: s.comments.filter((c) => c.ratingId !== visit.id),
+              rankings: { ...s.rankings, [userId]: next ? placeIn(list, next) : removeFrom(list, visit.bathroomId) },
+            };
+          },
+          () => server.deleteVisit(visit),
+          { reload: true },
+        );
+      },
+      /** Takes a place off my list, with every visit to it. */
+      removePlace: (bathroomId: string) => {
         const userId = me();
         return commit(
-          (s) => ({
-            ratings: s.ratings.filter((r) => r.id !== rating.id),
-            comments: s.comments.filter((c) => c.ratingId !== rating.id),
-            rankings: {
-              ...s.rankings,
-              [userId]: removeFrom(s.rankings[userId] ?? emptyRanking(), rating.bathroomId),
-            },
-          }),
-          () => server.unrank(rating),
+          (s) => {
+            const gone = new Set(s.ratings.filter((r) => r.userId === userId && r.bathroomId === bathroomId).map((r) => r.id));
+            return {
+              ratings: s.ratings.filter((r) => !gone.has(r.id)),
+              comments: s.comments.filter((c) => !gone.has(c.ratingId)),
+              rankings: { ...s.rankings, [userId]: removeFrom(s.rankings[userId] ?? [], bathroomId) },
+            };
+          },
+          () => server.unrank(userId, bathroomId),
         );
       },
 

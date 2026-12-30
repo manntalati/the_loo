@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
 import { ActivityCard } from '@/components/people/ActivityCard';
+import { TapSummary } from '@/components/rank/TapRow';
 import { ReportButton } from '@/components/people/ReportButton';
 import { PlaceRow } from '@/components/place/PlaceRow';
 import { Avatar } from '@/components/ui/Avatar';
@@ -20,7 +21,7 @@ import { Colors, Font, Radius, Space } from '@/theme';
 export default function ActivityScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { meId, user, bathroom, addComment, removeRating } = useAppStore();
+  const { meId, user, bathroom, myPlace, addComment, deleteVisit } = useAppStore();
   const { rating, comments: thread, ...view } = useVisit(id);
   const [text, setText] = useState('');
 
@@ -63,6 +64,7 @@ export default function ActivityScreen() {
           <ActivityCard rating={rating} onBathroomPage />
           <Divider />
         </View>
+        {rating.taps ? <TapSummary taps={rating.taps} /> : null}
         {thread.length === 0 ? (
           <Nothing view={view} empty={<Txt tone="soft">No comments yet.</Txt>} />
         ) : (
@@ -86,19 +88,23 @@ export default function ActivityScreen() {
           <View>
             <Divider />
             <LinkRow
-              icon="swap-vertical"
-              title="Rank it again"
+              icon="add-circle-outline"
+              title="Log another visit"
               onPress={() => router.push({ pathname: '/rank', params: { bathroomId: place.id } })}
             />
             <Divider />
             <ConfirmRow
-              title="Remove from my ranking"
-              text="This also deletes your note, photo and any comments."
-              yes="Remove ranking"
+              title="Delete this visit"
+              text={
+                (myPlace(place.id)?.visits ?? 1) > 1
+                  ? 'This also deletes its note, photo and comments. Your score comes from the visits that are left.'
+                  : `This also deletes its note, photo and comments. It's your only visit, so ${place.venue} comes off your list.`
+              }
+              yes="Delete visit"
               no="Keep it"
               onYes={() => {
                 router.back();
-                removeRating(rating);
+                void deleteVisit(rating);
               }}
             />
           </View>

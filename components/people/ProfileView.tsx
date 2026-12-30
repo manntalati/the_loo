@@ -88,7 +88,7 @@ export function ProfileView({ user, profile, city, onCity }: {
                     {match}%
                   </Txt>
                   <Txt variant="meta" tone="soft" style={styles.flex}>
-                    taste match, from how you both order the same bathrooms
+                    taste match, from how you both score the same bathrooms
                   </Txt>
                 </>
               )}
@@ -158,12 +158,11 @@ export function ProfileView({ user, profile, city, onCity }: {
                 {editing && removing === b.id ? (
                   <View style={styles.confirm}>
                     <Confirm
-                      text={`Take ${b.venue} off your list? This also deletes your note, photo and any comments.`}
-                      yes="Remove ranking"
+                      text={`Take ${b.venue} off your list? This deletes every visit you logged there, with its notes and photos.`}
+                      yes="Remove place"
                       no="Keep it"
                       onYes={() => {
-                        const rating = store.ratingBy(user.id, b.id);
-                        if (rating) store.removeRating(rating);
+                        void store.removePlace(b.id);
                         setRemoving(null);
                       }}
                       onNo={() => setRemoving(null)}

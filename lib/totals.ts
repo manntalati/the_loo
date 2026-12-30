@@ -1,4 +1,4 @@
-import type { Rating, Totals } from './types';
+import type { Ranking, Totals } from './types';
 
 export interface Score {
   /** Average of everyone's scores. null when nobody has ranked it. */
@@ -23,17 +23,19 @@ export function withMine(others: Totals | undefined, mine: { score: number; amen
   };
 }
 
-/** The demo has no server to keep totals, so it adds them up from every ranking. */
-export function totalsFrom(ratings: Rating[], scoreOf: (userId: string, bathroomId: string) => number | null, meId: string): Record<string, Totals> {
+/** The demo has no server to keep totals, so it adds them up from everyone else's lists. */
+export function totalsFrom(rankings: Record<string, Ranking>, meId: string): Record<string, Totals> {
   const all: Record<string, Totals> = {};
-  for (const { userId, bathroomId, amenities } of ratings) {
-    const score = userId === meId ? null : scoreOf(userId, bathroomId);
-    if (score == null) continue;
-    const t = (all[bathroomId] ??= { count: 0, sum: 0, tags: {}, friends: [] });
-    t.count += 1;
-    t.sum += score;
-    for (const id of amenities) t.tags[id] = (t.tags[id] ?? 0) + 1;
-    t.friends.push({ id: userId, score });
+  for (const [userId, ranking] of Object.entries(rankings)) {
+    if (userId === meId) continue;
+    for (const { id: bathroomId, score, amenities, onlyMe } of ranking) {
+      if (onlyMe) continue;
+      const t = (all[bathroomId] ??= { count: 0, sum: 0, tags: {}, friends: [] });
+      t.count += 1;
+      t.sum += score;
+      for (const id of amenities) t.tags[id] = (t.tags[id] ?? 0) + 1;
+      t.friends.push({ id: userId, score });
+    }
   }
   return all;
 }

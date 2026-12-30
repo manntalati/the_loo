@@ -47,7 +47,7 @@ test('badges stay short', () => {
 });
 
 test('the demo fills in names and drops what was deleted', () => {
-  const rating = { id: 'v', userId: 'me', bathroomId: 'b', amenities: [], conditions: [], createdAt: '' };
+  const rating = { id: 'v', userId: 'me', bathroomId: 'b', day: '2026-12-30', score: 8, nth: 1, amenities: [], conditions: [], createdAt: '' };
   const place = { id: 'b', venue: 'Grainger' } as never;
   const known = {
     rating: (id: string) => (id === 'v' ? rating : undefined),

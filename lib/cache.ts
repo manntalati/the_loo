@@ -12,12 +12,18 @@ export interface Cache {
   promotions: Promotion[];
   /** Listed places that nobody has used yet. */
   mapPlaces: Bathroom[];
+  /** Visits: mine and other people's. */
   ratings: Rating[];
+  /** What other people make of a place overall, by `pair`. Mine come from my list. */
+  scores: Record<string, number>;
   reactions: Record<string, Reactions>;
   comments: Comment[];
   guides: Guide[];
   codes: DoorCode[];
 }
+
+/** One person and one place. */
+export const pair = (userId: string, bathroomId: string) => `${userId}/${bathroomId}`;
 
 /** What one load brought back. */
 export interface Found extends Cache {
@@ -25,6 +31,8 @@ export interface Found extends Cache {
   codesFor: string[];
   /** And this visit's comments. */
   commentsFor?: string;
+  /** My visits to this bathroom are all here too. */
+  mineFor?: string;
   /** Asked for by id, and not there any more. */
   missing: string[];
   /** Every bathroom this close was listed, so any others we had there are gone. */
@@ -49,7 +57,7 @@ function isWithin(b: Bathroom, { lat, lng, reach }: NonNullable<Found['within']>
   return Math.abs(up) < BOX * 0.999 && Math.abs(across) < BOX * 0.999 && (reach == null || up ** 2 + across ** 2 < reach * 0.999);
 }
 
-export function absorb<T extends Cache>(state: T, found: Found): T {
+export function absorb<T extends Cache & { meId?: string }>(state: T, found: Found): T {
   const listed = new Set(found.bathrooms.map((b) => b.id));
   const coded = new Set(found.codesFor);
   const { within } = found;
@@ -69,7 +77,8 @@ export function absorb<T extends Cache>(state: T, found: Found): T {
     totals: { ...state.totals, ...found.totals },
     promotions: listed.size ? [...found.promotions, ...state.promotions.filter((p) => !listed.has(p.bathroomId))] : state.promotions,
     mapPlaces: places.size ? [...found.mapPlaces, ...state.mapPlaces.filter((p) => !places.has(p.id))] : state.mapPlaces,
-    ratings: upsert(state.ratings, found.ratings),
+    ratings: upsert(found.mineFor ? state.ratings.filter((r) => r.userId !== state.meId || r.bathroomId !== found.mineFor) : state.ratings, found.ratings),
+    scores: { ...state.scores, ...found.scores },
     reactions: { ...state.reactions, ...found.reactions },
     comments: found.commentsFor ? [...state.comments.filter((c) => c.ratingId !== found.commentsFor), ...found.comments] : state.comments,
     guides: upsert(state.guides, found.guides),
@@ -77,22 +86,23 @@ export function absorb<T extends Cache>(state: T, found: Found): T {
   };
 }
 
-/** Enough of other people's to have something on screen while the app opens again. */
+/** Enough to have something on screen while the app opens again. */
 const KEEP = { visits: 100, bathrooms: 800, guides: 40 };
 
 /**
- * What's worth keeping between launches: everything of mine, and the latest of the rest.
+ * What's worth keeping between launches: my list, guides and saved places, my latest visits,
+ * and the latest of the rest.
  * Browsers only give an app about 5 MB.
  */
 export function forStorage<T extends Cache & { meId: string; rankings: Record<string, Ranking>; follows: Record<string, string[]>; wantToGo: string[]; savedGuideIds: string[]; managedIds: string[]; pendingClaimIds: string[] }>(state: T): T {
   const { meId } = state;
-  const others = state.ratings.filter((r) => r.userId !== meId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const ratings = [...state.ratings.filter((r) => r.userId === meId), ...others.slice(0, KEEP.visits)];
+  const newest = [...state.ratings].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const ratings = [true, false].flatMap((mine) => newest.filter((r) => (r.userId === meId) === mine).slice(0, KEEP.visits));
   const saved = new Set(state.savedGuideIds);
   const myGuides = state.guides.filter((g) => g.ownerId === meId || saved.has(g.id));
   const guides = [...myGuides, ...state.guides.filter((g) => !myGuides.includes(g)).slice(-KEEP.guides)];
 
-  const needed = new Set([...ratings.map((r) => r.bathroomId), ...state.wantToGo, ...state.managedIds, ...state.pendingClaimIds]);
+  const needed = new Set([...(state.rankings[meId] ?? []).map((r) => r.id), ...ratings.map((r) => r.bathroomId), ...state.wantToGo, ...state.managedIds, ...state.pendingClaimIds]);
   const rest = state.bathrooms.filter((b) => !needed.has(b.id)).slice(-KEEP.bathrooms);
   const bathrooms = [...state.bathrooms.filter((b) => needed.has(b.id)), ...rest];
   const places = new Set(bathrooms.map((b) => b.id));
@@ -107,6 +117,7 @@ export function forStorage<T extends Cache & { meId: string; rankings: Record<st
     users: state.users.filter((u) => people.has(u.id)),
     facts: only(state.facts, people),
     totals: only(state.totals, places),
+    scores: Object.fromEntries(Object.entries(state.scores).filter(([key]) => key.split('/').every((id, i) => (i ? places : people).has(id)))),
     promotions: state.promotions.filter((p) => places.has(p.bathroomId)),
     codes: state.codes.filter((c) => places.has(c.bathroomId)),
     reactions: only(state.reactions, visits),

@@ -29,7 +29,7 @@ interface Trip {
 }
 
 const nothing = (): Found => ({
-  users: [], facts: {}, bathrooms: [], totals: {}, promotions: [], mapPlaces: [], ratings: [], reactions: {}, comments: [], guides: [], codes: [],
+  users: [], facts: {}, bathrooms: [], totals: {}, promotions: [], mapPlaces: [], ratings: [], scores: {}, reactions: {}, comments: [], guides: [], codes: [],
   codesFor: [], missing: [],
 });
 
