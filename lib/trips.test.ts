@@ -103,3 +103,12 @@ test('a guide lists each place once, and says how far in only when asked', () =>
   assert.deepEqual(guideStops(stops, false).map((s) => s.note), [undefined, undefined]);
   assert.equal(guideStops(Array.from({ length: 80 }, (_, i) => stop(`s${i}`, i)), true).length, 50);
 });
+
+test('what someone needs comes before the score', () => {
+  const order = [
+    stop('great but lacks it', 1, { score: 9, confirmed: true, match: 'none' }),
+    stop('good, not known', 2, { score: 8, confirmed: true, match: 'unknown' }),
+    stop('likely, has it', 3, { match: 'all' }),
+  ].sort(byBest);
+  assert.deepEqual(order.map((s) => s.key), ['likely, has it', 'good, not known', 'great but lacks it']);
+});

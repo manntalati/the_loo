@@ -121,10 +121,10 @@ function StretchCard({ index, stretch, chosen, totals, onChoose, onOpen }: NonNu
           </Txt>
         ) : null}
       </View>
-      <PlaceRow bathroom={chosen.bathroom} totals={totals[chosen.bathroom.id]} note={offRoute(chosen.offM)} onPress={() => onOpen(chosen)} />
+      <PlaceRow showNeeds bathroom={chosen.bathroom} totals={totals[chosen.bathroom.id]} note={offRoute(chosen.offM)} onPress={() => onOpen(chosen)} />
       {paid ? (
         <View>
-          <PromotedRow bathroom={paid.bathroom} />
+          <PromotedRow bathroom={paid.bathroom} showNeeds />
           <Button small kind="quiet" label={`Stop at ${paid.bathroom.venue} instead`} onPress={() => onChoose(paid)} style={styles.instead} />
         </View>
       ) : null}
@@ -145,6 +145,7 @@ function StretchCard({ index, stretch, chosen, totals, onChoose, onOpen }: NonNu
             <View key={s.key}>
               <Divider />
               <PlaceRow
+                showNeeds
                 bathroom={s.bathroom}
                 totals={totals[s.bathroom.id]}
                 note={`${miles(s.alongM)} in. ${offRoute(s.offM)}${s.promoted ? '. Promoted' : ''}`}

@@ -3,12 +3,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { roadsidePlaces } from '@/data/roadside';
 import type { Found } from '@/lib/cache';
 import { formatDistance, type LatLng } from '@/lib/geo';
+import { matchFor } from '@/lib/needs';
 import { mergePlaces } from '@/lib/places';
 import { beside, findRoute, lineLength, REACH_M, RouteError, routeLength, WIDE_REACH_M, type Beside, type Route, type RouteProblem } from '@/lib/route';
 import * as server from '@/lib/server';
 import { gapsIn, ROADSIDE, type Gap, type Stop } from '@/lib/trips';
 import type { Bathroom } from '@/lib/types';
 import { useAppStore } from '@/store/AppStore';
+import { useNeeds } from '@/store/needs';
 
 /** Somewhere the trip goes. */
 export interface TripPoint extends LatLng {
@@ -45,6 +47,7 @@ export type TripState = 'idle' | 'loading' | 'done' | 'failed';
 /** Finds the drive through some points, and the bathrooms beside it. */
 export function useTrip() {
   const { hasServer, bathrooms, statsFor, promotionFor, removedPlaceIds, take } = useAppStore();
+  const { needs } = useNeeds();
   const [trip, setTrip] = useState<Trip | null>(null);
   const [state, setState] = useState<TripState>('idle');
   const [problem, setProblem] = useState<RouteProblem | null>(null);
@@ -114,18 +117,19 @@ export function useTrip() {
     const promoted = new Set(found.promotions.map((p) => p.bathroomId));
     return places.map(({ bathroom, alongM, offM }) => {
       const totals = found.totals[bathroom.id];
-      const { avgScore, ratingCount } = statsFor(bathroom.id, totals && { bathroom, totals });
+      const stats = statsFor(bathroom.id, totals && { bathroom, totals });
       return {
         key: `${bathroom.id}@${Math.round(alongM)}`,
         bathroom,
         alongM,
         offM,
-        score: avgScore,
-        confirmed: ratingCount > 0 || !bathroom.unconfirmed,
+        score: stats.avgScore,
+        confirmed: stats.ratingCount > 0 || !bathroom.unconfirmed,
         promoted: promoted.has(bathroom.id) || promotionFor(bathroom.id) != null,
+        match: matchFor(needs, stats),
       };
     });
-  }, [trip, statsFor, promotionFor]);
+  }, [trip, statsFor, promotionFor, needs]);
 
   /** Puts these in the store, for a screen that's about to need them. */
   const keep = useCallback((ids: string[]) => trip && take(only(trip.found, new Set(ids))), [trip, take]);

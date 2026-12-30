@@ -1,4 +1,5 @@
 import type { LatLng } from './geo';
+import type { Match } from './needs.ts';
 import { GAP_M, METERS_PER_MILE, routeLength, timeAt, type Beside, type Route } from './route.ts';
 import type { Bathroom, GuideStop, PlaceType } from './types';
 
@@ -15,6 +16,8 @@ export interface Stop extends Beside {
   confirmed: boolean;
   /** A business paid for it to be shown. Never changes where it comes in a list. */
   promoted: boolean;
+  /** How it does on what I need, when I need something. */
+  match?: Match | null;
 }
 
 /** Below this, a place nobody has ranked is the better bet. */
@@ -30,8 +33,11 @@ const cost = ({ score, confirmed, bathroom, offM }: Stop) => {
   return place + (offM / METERS_PER_MILE) * MILE_OFF;
 };
 
-/** The better place to stop comes first: rated, then confirmed, then likely. */
-export const byBest = (a: Stop, b: Stop) => tier(a) - tier(b) || cost(a) - cost(b) || a.alongM - b.alongM;
+/** Known to have what I need, then maybe, then known not to. */
+const fit = ({ match }: Stop) => (match === 'all' ? 0 : match === 'none' ? 2 : 1);
+
+/** The better place to stop comes first: what I need, then rated, confirmed, likely. */
+export const byBest = (a: Stop, b: Stop) => fit(a) - fit(b) || tier(a) - tier(b) || cost(a) - cost(b) || a.alongM - b.alongM;
 
 export interface Every {
   unit: 'hours' | 'miles';
