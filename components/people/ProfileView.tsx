@@ -6,6 +6,7 @@ import { GuideCard } from '@/components/guide/GuideCard';
 import { FollowButton } from '@/components/people/PersonRow';
 import { ProfileCover } from '@/components/people/ProfileCover';
 import { PlaceRow } from '@/components/place/PlaceRow';
+import { MyYears } from '@/components/recap/MyYears';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Confirm } from '@/components/ui/Confirm';
@@ -94,6 +95,7 @@ export function ProfileView({ user, profile, city, onCity }: {
             </View>
           </>
         )}
+        {mine ? <MyYears /> : null}
         {favorites.length ? (
           <View style={styles.favorites}>
             <Txt variant="heading">Favorites</Txt>
