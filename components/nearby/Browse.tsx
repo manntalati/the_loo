@@ -13,6 +13,7 @@ import { TypePicker } from '@/components/place/TypePicker';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Divider, EmptyState, LinkRow } from '@/components/ui/Layout';
+import { LocationHelp } from '@/components/ui/LocationHelp';
 import { Txt } from '@/components/ui/Txt';
 import { COMMON_TYPES, PLACE_TYPES } from '@/constants/places';
 import { AMENITY_TAGS } from '@/constants/tags';
@@ -50,6 +51,10 @@ interface BrowseProps {
   origin: LatLng;
   /** False until we know where to look, so it doesn't load one city and then another. */
   settled: boolean;
+  /** Working out where the phone is, because they asked. */
+  finding: boolean;
+  /** They asked, so say why if it didn't work. */
+  explain: boolean;
   showsUserLocation: boolean;
   /** Moves the map whenever it changes. */
   mapKey: string;
@@ -66,6 +71,8 @@ export const Browse = memo(function Browse({
   homeCity,
   origin,
   settled,
+  finding,
+  explain,
   showsUserLocation,
   mapKey,
   kinds,
@@ -166,7 +173,7 @@ export const Browse = memo(function Browse({
         {cityChips.map((name) => (
           <Chip
             key={name}
-            label={name}
+            label={name === here && finding ? 'Finding you…' : name}
             icon={name === here ? 'navigate-outline' : undefined}
             selected={area === name}
             onPress={() => {
@@ -176,6 +183,11 @@ export const Browse = memo(function Browse({
           />
         ))}
       </ScrollView>
+      {explain ? (
+        <View style={styles.links}>
+          <LocationHelp />
+        </View>
+      ) : null}
 
       <View style={bigMap ? styles.mapBig : styles.map}>
         <LooMap

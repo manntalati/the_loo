@@ -34,15 +34,13 @@ export default function NearbyScreen() {
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
   const [moves, setMoves] = useState(0);
+  /** They tapped Near me, and we haven't got them there yet. */
+  const [wantsHere, setWantsHere] = useState(false);
 
-  useEffect(() => {
-    locate();
-  }, [locate]);
-
-  // Never blocked on permission: fall back to the home city until a fix arrives.
+  // Never blocked on permission: the home city until there's a location.
   const homeCity = findCity(me.city)?.name ?? FEATURED_CITIES[0];
   const usingLocation = area === HERE && location != null;
-  const shownArea = area === HERE && status === 'unavailable' ? homeCity : area;
+  const shownArea = area === HERE && !location && status !== 'checking' ? homeCity : area;
   const origin = useMemo(
     () => (usingLocation ? location : (spot ?? findCity(shownArea) ?? findCity(homeCity)!)),
     [usingLocation, location, spot, shownArea, homeCity],
@@ -53,22 +51,36 @@ export default function NearbyScreen() {
     setSearching(false);
     setQuery('');
   }, []);
-  const goTo = useCallback(
+  const moveTo = useCallback(
     (name: string, at?: LatLng) => {
-      if (name === HERE) locate();
       // Tapping the chip for a looked-up place again shouldn't lose where it is.
       if (at || name !== area) setSpot(at ?? null);
       setArea(name);
       // Even for the same place again, in case the map has been dragged away from it.
       setMoves((n) => n + 1);
-      stopSearching();
+      setWantsHere(false);
     },
-    [area, locate, stopSearching],
+    [area],
   );
+  const goTo = useCallback(
+    (name: string, at?: LatLng) => {
+      stopSearching();
+      if (name !== HERE) return moveTo(name, at);
+      // Stays where it is until there's somewhere to go.
+      setWantsHere(true);
+      locate();
+    },
+    [locate, moveTo, stopSearching],
+  );
+  // Also when they come back from Settings, having allowed it there.
+  useEffect(() => {
+    if (wantsHere && status === 'granted') moveTo(HERE);
+  }, [wantsHere, status, moveTo]);
   /** Looks around wherever the map has been dragged to, and leaves the map alone. */
   const searchHere = useCallback((at: LatLng) => {
     setSpot(at);
     setArea(THIS_AREA);
+    setWantsHere(false);
   }, []);
   const mapKey = useRef('');
   if (area !== THIS_AREA) mapKey.current = `${shownArea}-${usingLocation}-${moves}`;
@@ -121,8 +133,10 @@ export default function NearbyScreen() {
           area={shownArea}
           homeCity={homeCity}
           origin={origin}
-          settled={area !== HERE || usingLocation || status === 'unavailable'}
-          showsUserLocation={status === 'granted'}
+          settled={area !== HERE || usingLocation || status !== 'checking'}
+          finding={wantsHere && status === 'locating'}
+          explain={wantsHere}
+          showsUserLocation={location != null}
           mapKey={mapKey.current}
           kinds={kinds}
           onKinds={setKinds}

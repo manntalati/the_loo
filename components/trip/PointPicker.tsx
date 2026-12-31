@@ -7,6 +7,7 @@ import { PlaceRow } from '@/components/place/PlaceRow';
 import { IconButton } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import { Divider, LinkRow } from '@/components/ui/Layout';
+import { LocationHelp } from '@/components/ui/LocationHelp';
 import { Txt } from '@/components/ui/Txt';
 import { findSpot } from '@/lib/area';
 import { searchCities } from '@/lib/cities';
@@ -77,15 +78,14 @@ export function PointPicker({ title, near, onPick, onClose }: PointPickerProps) 
                 <LinkRow
                   icon="navigate-outline"
                   title="My location"
-                  detail={
-                    !wantsHere ? 'Where you are now' : status === 'unavailable' ? "We can't see where you are. Check that location is allowed." : 'Finding you…'
-                  }
+                  detail={wantsHere && status === 'locating' ? 'Finding you…' : 'Where you are now'}
                   onPress={() => {
                     setWantsHere(true);
-                    void locate();
+                    locate();
                   }}
                 />
               )}
+              {wantsHere && !typed ? <LocationHelp /> : null}
               {cities.map((city) => (
                 <LinkRow
                   key={`${city.name}-${city.region}`}

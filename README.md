@@ -11,24 +11,19 @@ have it, then:
 
 ```sh
 npm install
-npx expo start
-```
-
-Scan the QR code with your iPhone camera. Your phone and computer need to be on
-the same Wi-Fi.
-
-**"The request timed out"** means your phone can't reach your computer. Campus and office
-Wi-Fi often keep devices apart. Go through the internet instead, which works on any
-network but reloads more slowly. It needs a free Expo account:
-
-```sh
 npx expo login
 npm run phone
 ```
 
-If you're on home Wi-Fi, first check that Expo Go is allowed under Settings, Privacy &
-Security, Local Network on the iPhone, that any VPN is off, and that your computer's
-firewall lets Node accept connections.
+Scan the QR code with your iPhone camera. This goes through the internet, so it works on
+any network. It needs a free Expo account and port 8081, so close any other copy of Expo
+first. If the tunnel won't start, `npx expo start --tunnel ngrok` uses a different one.
+
+On home Wi-Fi `npx expo start` reloads faster, but the phone has to reach your computer
+directly. **"The request timed out"** in Expo Go means it can't: campus and office Wi-Fi
+often keep devices apart. Use `npm run phone` there. At home, check that Expo Go is allowed
+under Settings, Privacy & Security, Local Network on the iPhone, that any VPN is off, and
+that your computer's firewall lets Node accept connections.
 
 `npm run web` opens it in a browser instead.
 
